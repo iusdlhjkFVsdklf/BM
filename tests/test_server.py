@@ -1,6 +1,5 @@
 import time
 
-import cv2
 import numpy as np
 import pytest
 
@@ -8,7 +7,7 @@ from blockmacro.env import WindowNotFound, fake_env_factory
 from blockmacro.runner import Runner
 from blockmacro.server import create_app
 from blockmacro.storage import Storage
-from tests.helpers import blk, log, macro, scene_with_patch, txt, wait, workspace
+from tests.helpers import log, macro, scene_with_patch, txt, wait, workspace
 
 SCENE, PATCH = scene_with_patch()
 SETTINGS = {"input_mode": "background", "target_window": "Fake Game"}

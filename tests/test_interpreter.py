@@ -2,7 +2,7 @@ import pytest
 
 from blockmacro.interpreter import MacroError, StopMacro, run_workspace, to_number, to_text
 from tests.helpers import (blk, compare, forever, log, make_ctx, num, repeat, stmt, texts, txt, val,
-                           var_change, var_get, var_set, workspace)
+                           var_change, var_get, workspace)
 
 
 def run(ws, **kw):
