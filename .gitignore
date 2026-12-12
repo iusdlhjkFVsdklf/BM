@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+macros/*.json
+templates/*.png
+.superpowers/
+node_modules/
