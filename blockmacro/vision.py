@@ -63,6 +63,8 @@ def best_match(
     if tw > w or th > h or tw == 0 or th == 0:
         return None
     area = image[y0 : y0 + h, x0 : x0 + w]
+    if is_plain(template):
+        return _plain_match(area, template, x0, y0)
     if not use_color:
         area = cv2.cvtColor(area, cv2.COLOR_BGR2GRAY)
         template = cv2.cvtColor(template, cv2.COLOR_BGR2GRAY)
@@ -71,6 +73,25 @@ def best_match(
     _, score, _, (lx, ly) = cv2.minMaxLoc(result)
     if math.isnan(score) or math.isinf(score):
         score = 0.0
+    left, top = x0 + lx, y0 + ly
+    return Match(left + tw // 2, top + th // 2, float(score), left, top, tw, th)
+
+
+PLAIN_STD = 3.0
+
+
+def is_plain(template: np.ndarray) -> bool:
+    """A single-colour template: correlation matching can't tell it apart from any flat area."""
+    return float(cv2.cvtColor(template, cv2.COLOR_BGR2GRAY).std()) < PLAIN_STD
+
+
+def _plain_match(area: np.ndarray, template: np.ndarray, x0: int, y0: int) -> Match:
+    """Match a single-colour template by colour distance (score 1.0 = same colour)."""
+    th, tw = template.shape[:2]
+    sq = cv2.matchTemplate(area.astype(np.float32), template.astype(np.float32), cv2.TM_SQDIFF)
+    min_val, _, (lx, ly), _ = cv2.minMaxLoc(sq)
+    rms = math.sqrt(max(0.0, min_val) / (th * tw * template.shape[2]))
+    score = max(0.0, 1.0 - rms / 64.0)  # ~64 levels of difference → score 0
     left, top = x0 + lx, y0 + ly
     return Match(left + tw // 2, top + th // 2, float(score), left, top, tw, th)
 

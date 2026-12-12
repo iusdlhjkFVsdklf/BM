@@ -76,3 +76,19 @@ def test_is_black_and_png():
     assert is_black(np.zeros((4, 4, 3), np.uint8))
     assert not is_black(np.full((4, 4, 3), 50, np.uint8))
     assert encode_png(np.zeros((4, 4, 3), np.uint8)).startswith(b"\x89PNG")
+
+
+def test_plain_colour_template_matches_its_colour_not_any_flat_area():
+    img = np.full((200, 300, 3), (60, 45, 35), np.uint8)  # dark background
+    img[100:180, 150:250] = (60, 200, 60)                  # green block
+    green = np.full((20, 20, 3), (60, 200, 60), np.uint8)
+    m = find_template(img, green)
+    assert m is not None
+    assert 150 <= m.left <= 230 and 100 <= m.top <= 160
+    assert m.score > 0.99
+
+
+def test_plain_colour_template_absent_is_not_found():
+    img = np.full((200, 300, 3), (60, 45, 35), np.uint8)
+    green = np.full((20, 20, 3), (60, 200, 60), np.uint8)
+    assert find_template(img, green) is None
