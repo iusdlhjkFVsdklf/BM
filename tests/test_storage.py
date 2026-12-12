@@ -82,3 +82,21 @@ def test_empty_or_corrupt_template_is_not_found(tmp_path):
     for name in ("empty", "junk"):
         with pytest.raises(FileNotFoundError):
             s.load_template(name)
+
+
+@pytest.mark.parametrize("name", ["확인 버튼", "체력_바-2", "ok_button", "ボタン", "Müller"])
+def test_unicode_names_allowed(tmp_path, name):
+    s = Storage(tmp_path)
+    img = np.full((6, 6, 3), 9, np.uint8)
+    s.save_template(name, img)
+    assert name in s.list_templates()
+    assert (s.load_template(name) == img).all()
+    s.save_macro(name, new_macro({}))
+    assert name in s.list_macros()
+
+
+@pytest.mark.parametrize("bad", [" 앞공백", "뒤공백 ", "a:b", 'a"b', "a*b", "a?b", "a<b", "a|b",
+                                 "con", "NUL", "com1", "Lpt9", "탭\there"])
+def test_windows_unsafe_names_rejected(tmp_path, bad):
+    with pytest.raises(InvalidName):
+        Storage(tmp_path).save_template(bad, np.zeros((4, 4, 3), np.uint8))

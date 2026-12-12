@@ -36,5 +36,4 @@ main { position: relative; min-height: 0; }
 .sel-box { position: absolute; border: 2px solid #f0b429; background: rgba(240, 180, 41, 0.15); pointer-events: none; }
 .match-box { position: absolute; border: 3px solid #2f9e44; pointer-events: none; }
 .match-box.weak { border-color: #f08c00; }
-.countdown { font-size: 48px; font-weight: 700; text-align: center; padding: 20px 40px; }
 .err { color: #d64545; }

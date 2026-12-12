@@ -3,7 +3,6 @@
   "use strict";
   const bm = window.bm;
   const $ = (id) => document.getElementById(id);
-  const FAST = new URLSearchParams(location.search).has("fast"); // browser checks: no countdown
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -32,20 +31,8 @@
   // ---- capture -------------------------------------------------------------------
   async function captureTemplate() {
     if (!needTarget()) return;
-    const delay = FAST ? 0 : 3;
-    openModal(
-      '<h2>Capture template</h2>' +
-      '<p>Switch to <b>' + esc(bm.settings.target_window) + '</b> now. Capturing in:</p>' +
-      '<div class="countdown" id="countdown">' + delay + '</div>'
-    );
-    let left = delay;
-    const timer = setInterval(() => {
-      left -= 1;
-      const el = $("countdown");
-      if (el) el.textContent = Math.max(0, left);
-    }, 1000);
-    const r = await bm.api("POST", "/api/capture", { settings: bm.settings, delay });
-    clearInterval(timer);
+    // Capture right away: Background mode captures covered windows, Foreground brings the window to front.
+    const r = await bm.api("POST", "/api/capture", { settings: bm.settings });
     if (!r.ok) {
       openModal('<h2>Capture template</h2><p class="err">' + esc((r.data && r.data.error) || "Capture failed") +
         '</p><div class="modal-row"><button id="m-close">Close</button></div>');
@@ -61,7 +48,7 @@
       '<div class="shot-wrap" id="shot-wrap"><img id="capture-img" draggable="false" width="' + width +
       '" height="' + height + '" src="/api/capture.png?t=' + Date.now() + '"><div class="sel-box" id="sel-box" hidden></div></div>' +
       '<div class="modal-row"><span id="sel-info">No box yet</span></div>' +
-      '<div class="modal-row"><label>Name <input type="text" id="tpl-name" placeholder="ok_button" maxlength="64"></label>' +
+      '<div class="modal-row"><label>Name <input type="text" id="tpl-name" placeholder="확인 버튼" maxlength="64"></label>' +
       '<button id="tpl-save" class="primary">Save template</button><button id="tpl-cancel">Cancel</button>' +
       '<span class="err" id="tpl-error"></span></div>'
     );
@@ -105,7 +92,7 @@
       const err = $("tpl-error");
       err.textContent = "";
       if (!box || box.w < 4 || box.h < 4) return (err.textContent = "Drag a box first (at least 4 x 4 pixels).");
-      if (!bm.NAME_RE.test(name)) return (err.textContent = "Use 1-64 letters, numbers, spaces, - or _.");
+      if (!bm.NAME_RE.test(name)) return (err.textContent = "Use 1-64 letters (Korean is fine), numbers, spaces, - or _. No space at the start or end.");
       if (bm.templateNames.includes(name) && !window.confirm("Replace the template '" + name + "'?")) return;
       const r = await bm.api("POST", "/api/templates", Object.assign({ name }, box));
       if (!r.ok) return (err.textContent = (r.data && r.data.error) || "Save failed");

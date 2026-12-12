@@ -24,7 +24,7 @@ To try the editor without a real window, run `py run.py --fake`: it shows a pret
 ## Your first macro
 
 1. Open the window you want to automate. In the editor, pick it in the **Window** list (press ↻ if it is not there).
-2. Click **Capture template**. You get 3 seconds to show that window, then a picture of it appears. Drag a box around the button you want to find, give it a name such as `ok_button`, and save.
+2. Click **Capture template**. A picture of the window appears right away (in Background mode it can stay behind other windows). Drag a box around the button you want to find, give it a name such as `확인 버튼` or `ok_button`, and save. Names can use Korean or any other letters, numbers, spaces, `-` and `_`.
 3. Click **Test template** to check that it is found (green box, "found").
 4. Build this from the block palette on the left:
 

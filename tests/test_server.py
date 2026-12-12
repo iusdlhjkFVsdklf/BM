@@ -179,3 +179,13 @@ def test_foreign_origin_rejected(setup):
     assert r.status_code == 403
     assert client.post("/api/stop", headers={"Origin": "http://127.0.0.1:8765"}).status_code == 200
     assert client.get("/api/status", headers={"Host": "127.0.0.1:8765"}).status_code == 200
+
+
+def test_korean_template_name(setup):
+    client, _, _ = setup
+    client.post("/api/capture", json={"settings": SETTINGS})
+    assert client.post("/api/templates", json={"name": "확인 버튼", "x": 50, "y": 40, "w": 30, "h": 20}).status_code == 200
+    assert client.get("/api/templates").get_json() == {"names": ["확인 버튼"]}
+    from urllib.parse import quote
+    res = client.post(f"/api/templates/{quote('확인 버튼')}/test", json={"settings": SETTINGS}).get_json()
+    assert res["found"] is True and (res["left"], res["top"]) == (50, 40)

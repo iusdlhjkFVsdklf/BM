@@ -12,7 +12,9 @@ import numpy as np
 
 AUTOSAVE = "_autosave"
 INPUT_MODES = ("background", "foreground")
-NAME_RE = re.compile(r"^[A-Za-z0-9 _-]{1,64}$")
+# Letters and numbers in any language (Korean included), spaces, "-" and "_".
+NAME_EXTRA = " _-"
+WINDOWS_RESERVED = re.compile(r"^(con|prn|aux|nul|com[0-9]|lpt[0-9])$", re.IGNORECASE)
 
 
 class InvalidName(ValueError):
@@ -20,9 +22,17 @@ class InvalidName(ValueError):
 
 
 def check_name(name: str) -> str:
-    if not isinstance(name, str) or not NAME_RE.match(name):
+    ok = (
+        isinstance(name, str)
+        and 1 <= len(name) <= 64
+        and all(ch.isalnum() or ch in NAME_EXTRA for ch in name)
+        and name == name.strip()
+        and not WINDOWS_RESERVED.match(name)
+    )
+    if not ok:
         raise InvalidName(
-            f"Invalid name '{name}': use 1-64 letters, numbers, spaces, '-' or '_'"
+            f"Invalid name '{name}': use 1-64 letters, numbers, spaces, '-' or '_' "
+            "(no space at the start or end)"
         )
     return name
 

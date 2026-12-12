@@ -4,7 +4,8 @@
   const bm = (window.bm = window.bm || {});
   const $ = (id) => document.getElementById(id);
   const AUTOSAVE = "_autosave";
-  const NAME_RE = /^[A-Za-z0-9 _-]{1,64}$/;
+  // Same rule as blockmacro/storage.py check_name: letters/numbers in any language, space, - and _.
+  const NAME_RE = /^(?! )(?!.* $)(?!(con|prn|aux|nul|com[0-9]|lpt[0-9])$)[\p{L}\p{N} _-]{1,64}$/iu;
 
   bm.settings = { input_mode: "background", target_window: "" };
   bm.NAME_RE = NAME_RE;
@@ -127,7 +128,7 @@
   }
 
   async function saveAs() {
-    const name = (window.prompt("Save macro as (letters, numbers, spaces, - and _):", "") || "").trim();
+    const name = (window.prompt("Save macro as (letters - Korean is fine - numbers, spaces, - and _):", "") || "").trim();
     if (!name) return;
     if (!NAME_RE.test(name)) {
       bm.log("Invalid name '" + name + "'", "error");

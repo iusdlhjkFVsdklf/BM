@@ -9,7 +9,7 @@ const RED_BOX = { x: 100, y: 100, w: 120, h: 80 }; // blockmacro/env.py FAKE_RED
 async function main() {
   const autosave = path.join(ROOT, "macros", "_autosave.json");
   const savedAutosave = fs.existsSync(autosave) ? fs.readFileSync(autosave) : null;
-  const tpl = path.join(ROOT, "templates", "red_box.png");
+  const tpl = path.join(ROOT, "templates", "빨간 상자.png");
   const server = await startServer(8798);
   const browser = await chromium.launch();
   const errors = [];
@@ -17,14 +17,14 @@ async function main() {
     const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("response", (r) => { if (r.status() >= 400 && !r.url().includes("/api/")) errors.push(r.status() + " " + r.url()); });
-    await page.goto(server.url + "?fast=1");
+    await page.goto(server.url);
     await page.waitForFunction(() => window.bm && window.bm.ready);
     await page.selectOption("#window-select", "Fake Game");
 
-    // capture: drag a box over the red box, name it, save
+    // capture happens immediately (no countdown): drag a box over the red box, name it in Korean, save
     await page.click("#capture-btn");
     const img = page.locator("#capture-img");
-    await img.waitFor();
+    await img.waitFor({ timeout: 1500 });
     await page.waitForFunction(() => document.getElementById("capture-img").naturalWidth === 1280);
     const box = await img.boundingBox();
     await page.mouse.move(box.x + RED_BOX.x, box.y + RED_BOX.y);
@@ -37,9 +37,9 @@ async function main() {
     await page.fill("#tpl-name", "bad/name");
     await page.click("#tpl-save");
     await page.waitForFunction(() => document.getElementById("tpl-error").textContent.length > 0);
-    await page.fill("#tpl-name", "red_box");
+    await page.fill("#tpl-name", "빨간 상자");
     await page.click("#tpl-save");
-    await page.waitForFunction(() => bm.templateNames.includes("red_box"));
+    await page.waitForFunction(() => bm.templateNames.includes("빨간 상자"));
     assert(await page.isHidden("#modal"), "modal closed after save");
     assert(fs.existsSync(tpl), "template file written");
 
@@ -50,11 +50,11 @@ async function main() {
       b.dispose();
       return o;
     });
-    assert(opts.includes("red_box"), "dropdown lists red_box (got " + opts + ")");
+    assert(opts.includes("빨간 상자"), "dropdown lists the Korean name (got " + opts + ")");
 
     // test: finds it at the right place
     await page.click("#test-btn");
-    await page.selectOption("#test-name", "red_box");
+    await page.selectOption("#test-name", "빨간 상자");
     await page.click("#test-run");
     await page.waitForFunction(() => /score/.test(document.getElementById("test-result").textContent));
     const result = await page.textContent("#test-result");

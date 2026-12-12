@@ -141,7 +141,7 @@ Autosave: every change saves to `macros/_autosave.json`; it is reloaded on start
 
 ### 5.7 Tools on the page
 
-- **Capture template**: button → 3-second countdown → capture of the target window appears on the page → drag a box → type a name → saved as `templates/<name>.png`.
+- **Capture template**: button → capture of the target window appears on the page immediately (no countdown, changed at the user's request) → drag a box → type a name → saved as `templates/<name>.png`.
 - **Test template**: pick a template → searched in the target window now → shows the score and draws the match box.
 - **F8**: writes the real mouse position, in target-window coordinates, into the log.
 
