@@ -7,20 +7,14 @@ A macro controls **one window** (a game, an app, or a website in a browser) and 
 
 ## Install
 
-1. Install **Python 3.11 or newer** from [python.org](https://www.python.org/downloads/) (tick "Add python.exe to PATH").
-2. In this folder, run:
+1. Install **Python 3.11 or newer** from [python.org](https://www.python.org/downloads/). On the installer's first screen, tick **"Add python.exe to PATH"**, then click **Install Now**.
+2. Double-click **`start.bat`**. It finds Python, installs the required packages the first time, and starts BlockMacro.
 
-   ```bash
-   py -m pip install -r requirements.txt
-   ```
+If `start.bat` says Python was not found, Python is not installed yet (or was installed without "Add python.exe to PATH": run the installer again and choose *Modify*, or reinstall with the box ticked).
 
 ## Start
 
-Double-click **`start.bat`**, or run:
-
-```bash
-py run.py
-```
+Double-click **`start.bat`**, or in a terminal in this folder run `py run.py` (or `python run.py`).
 
 Your browser opens the editor at `http://127.0.0.1:8765/`. Everything stays on your PC; nothing goes online.
 Close the black console window (or press Ctrl+C in it) to quit.
