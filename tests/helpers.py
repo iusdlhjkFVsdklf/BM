@@ -116,3 +116,18 @@ def make_ctx(frames=None, storage_root=None, checkpoint=None):
 
 def texts(logs, level="info"):
     return [t for t, lv in logs if lv == level]
+
+
+def scene_with_patch():
+    """200x300 noise scene with a distinctive 30x20 patch at left=50, top=40 (centre 65, 50)."""
+    rng = np.random.default_rng(1)
+    img = rng.integers(0, 255, (200, 300, 3), np.uint8)
+    patch = rng.integers(0, 255, (20, 30, 3), np.uint8)
+    img[40:60, 50:80] = patch
+    return img, patch
+
+
+def img_block(type, template="btn", inputs=None, **fields):
+    f = {"TEMPLATE": template, "CONFIDENCE": 0.85, "COLOR": "FALSE", "RX": 0, "RY": 0, "RW": 0, "RH": 0}
+    f.update(fields)
+    return blk(type, fields=f, inputs=inputs)
