@@ -63,3 +63,22 @@ def test_missing_template(tmp_path):
 def test_bad_template_name(tmp_path):
     with pytest.raises(InvalidName):
         Storage(tmp_path).load_template("../etc")
+
+
+def test_load_template_does_not_use_imread(tmp_path, monkeypatch):
+    # cv2.imread can't open non-ASCII paths on Windows (C:\Users\Müller\...)
+    import cv2
+    s = Storage(tmp_path / "Müller")
+    img = np.full((6, 6, 3), 9, np.uint8)
+    s.save_template("t", img)
+    monkeypatch.setattr(cv2, "imread", lambda *a, **k: None)
+    assert (s.load_template("t") == img).all()
+
+
+def test_empty_or_corrupt_template_is_not_found(tmp_path):
+    s = Storage(tmp_path)
+    (s.templates_dir / "empty.png").write_bytes(b"")
+    (s.templates_dir / "junk.png").write_bytes(b"not a png")
+    for name in ("empty", "junk"):
+        with pytest.raises(FileNotFoundError):
+            s.load_template(name)

@@ -99,7 +99,15 @@ class Storage:
 
     def load_template(self, name: str) -> np.ndarray:
         path = self.template_path(name)
-        img = cv2.imread(str(path), cv2.IMREAD_COLOR) if path.exists() else None
+        img = None
+        if path.exists():
+            # imdecode + fromfile: cv2.imread can't open non-ASCII paths on Windows
+            data = np.fromfile(str(path), np.uint8)
+            if data.size:
+                try:
+                    img = cv2.imdecode(data, cv2.IMREAD_COLOR)
+                except cv2.error:
+                    img = None
         if img is None:
             raise FileNotFoundError(f"Template '{name}' not found")
         return img

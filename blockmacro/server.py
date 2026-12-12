@@ -6,6 +6,8 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from urllib.parse import urlsplit
+
 from flask import Flask, Response, jsonify, request, send_from_directory
 
 from .env import EnvFactory, WindowGone, WindowNotFound
@@ -13,6 +15,13 @@ from .interpreter import MacroError
 from .runner import Runner, RunnerBusy
 from .storage import INPUT_MODES, InvalidName, Storage
 from .vision import best_match, encode_png
+
+
+LOCAL_HOSTS = ("127.0.0.1", "localhost")
+
+
+def _host_name(netloc: str) -> str:
+    return (urlsplit("//" + netloc).hostname or "").lower()
 
 
 def _err(message: str, code: int):
@@ -31,6 +40,16 @@ def create_app(
     web_dir = Path(web_dir)
     last_capture: dict = {"image": None}
     capture_lock = threading.Lock()
+
+    @app.before_request
+    def local_only():
+        # Block other websites (DNS rebinding, cross-site requests) from driving the app.
+        if _host_name(request.host) not in LOCAL_HOSTS:
+            return _err("Forbidden host", 403)
+        origin = request.headers.get("Origin")
+        if origin and request.method != "GET" and _host_name(urlsplit(origin).netloc) not in LOCAL_HOSTS:
+            return _err("Forbidden origin", 403)
+        return None
 
     # ---- page ----------------------------------------------------------------
     @app.get("/")

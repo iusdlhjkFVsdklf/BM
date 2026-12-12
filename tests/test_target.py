@@ -174,17 +174,98 @@ def test_mouse_in_window(monkeypatch):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="needs Windows")
 def test_notepad_background_typing_and_capture():
-    proc = subprocess.Popen(["notepad.exe"])
+    # Only touch a Notepad window this test opened: never the user's own documents.
+    before = {h for h, _ in winapi.list_windows()}
+    subprocess.Popen(["notepad.exe"])
+    hwnd = None
+    for _ in range(100):
+        new = [(h, t) for h, t in winapi.list_windows() if h not in before]
+        hwnd = match_window(new, "Notepad")
+        if hwnd:
+            break
+        time.sleep(0.1)
+    assert hwnd, "Notepad did not open"
     try:
-        for _ in range(50):
-            if match_window(winapi.list_windows(), "Notepad"):
-                break
-            time.sleep(0.1)
-        env = target.make_env({"input_mode": "background", "target_window": "Notepad"})
-        env.input.type_text("hello")
-        img = env.screen.grab()
-        w, h = winapi.client_size(env.input.hwnd)
+        b = BackgroundInput(hwnd)
+        b.type_text("hello")
+        img = WindowScreen(hwnd, "background").grab()
+        w, h = winapi.client_size(hwnd)
         assert img.shape[:2] == (h, w)
         assert img.max() > 8
     finally:
-        proc.kill()
+        b.hotkey(["ctrl", "a"])  # clear what we typed so closing doesn't ask to save
+        b.press("delete")
+        time.sleep(0.3)
+        winapi.post(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+
+
+# ---- review fixes: foreground release, minimized windows ---------------------------
+
+class FakePDI:
+    def __init__(self):
+        self.calls = []
+        self.FAILSAFE = True
+        self.PAUSE = 0.1
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return lambda *a, **k: self.calls.append((name, a, k))
+
+
+@pytest.fixture
+def fg(fake_win, monkeypatch):
+    pdi = FakePDI()
+    monkeypatch.setitem(sys.modules, "pydirectinput", pdi)
+    fronts = []
+    monkeypatch.setattr(W, "is_foreground", lambda h: False)
+    monkeypatch.setattr(W, "bring_to_front", lambda h: fronts.append(h))
+    return pdi, fronts, fake_win[1]
+
+
+def test_foreground_release_after_window_closed(fg):
+    from blockmacro.input_backends import TrackingInput
+    pdi, _, state = fg
+    t = TrackingInput(target.ForegroundInput(10))
+    t.key_down("w")
+    t.button_down("left")
+    state["exists"] = False
+    pdi.calls.clear()
+    t.release_all()
+    assert ("keyUp", ("w",), {}) in pdi.calls
+    assert ("mouseUp", (), {"button": "left"}) in pdi.calls
+
+
+def test_foreground_release_does_not_steal_focus(fg):
+    pdi, fronts, _ = fg
+    f = target.ForegroundInput(10)
+    f.key_up("w")
+    f.button_up("left")
+    assert fronts == []
+
+
+def test_foreground_minimized_fails_instead_of_restoring(fg):
+    _, fronts, state = fg
+    f = target.ForegroundInput(10)
+    state["minimized"] = True
+    with pytest.raises(WindowGone, match="minimized"):
+        f.press("a")
+    assert fronts == []
+
+
+def test_background_minimized_fails(fake_win):
+    posts, state = fake_win
+    b = BackgroundInput(10)
+    state["minimized"] = True
+    with pytest.raises(WindowGone, match="minimized"):
+        b.click()
+    assert posts == []
+
+
+def test_background_release_allowed_when_minimized(fake_win):
+    posts, state = fake_win
+    b = BackgroundInput(10)
+    b.key_down("shift")
+    state["minimized"] = True
+    b.key_up("shift")
+    assert posts[-1][1] == W.WM_KEYUP

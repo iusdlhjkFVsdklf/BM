@@ -66,9 +66,11 @@ class BackgroundInput:
         self._held_mask = 0
         self._key_target: int | None = None
 
-    def _check(self) -> None:
+    def _check(self, allow_minimized: bool = False) -> None:
         if not W.window_exists(self.hwnd):
             raise WindowGone(GONE)
+        if not allow_minimized and W.is_minimized(self.hwnd):
+            raise WindowGone(MINIMIZED)
 
     def _mouse(self, msg: int, wparam: int) -> int:
         child, cx, cy = W.child_at(self.hwnd, *self.pos)
@@ -93,7 +95,7 @@ class BackgroundInput:
         self._key_target = self._mouse(down, self._held_mask)
 
     def button_up(self, button):
-        self._check()
+        self._check(allow_minimized=True)  # releasing must always work
         _, up, _, mask = _BUTTON_MSGS[button]
         self._held_mask &= ~mask
         self._mouse(up, self._held_mask)
@@ -116,7 +118,7 @@ class BackgroundInput:
         self._key(key, False)
 
     def key_up(self, key):
-        self._check()
+        self._check(allow_minimized=True)  # releasing must always work
         self._key(key, True)
 
     def press(self, key):
@@ -165,6 +167,8 @@ class ForegroundInput:
     def _front(self) -> None:
         if not W.window_exists(self.hwnd):
             raise WindowGone(GONE)
+        if W.is_minimized(self.hwnd):
+            raise WindowGone(MINIMIZED)
         if not W.is_foreground(self.hwnd):
             W.bring_to_front(self.hwnd)
             time.sleep(0.05)
@@ -183,7 +187,8 @@ class ForegroundInput:
         self.pdi.mouseDown(button=button)
 
     def button_up(self, button):
-        self._front()
+        # No _front(): SendInput state is system-wide, so a release must work even if the
+        # window is gone, and must not pull the window back in front on Stop.
         self.pdi.mouseUp(button=button)
 
     def key_down(self, key):
@@ -191,8 +196,7 @@ class ForegroundInput:
         self.pdi.keyDown(check_key(key))
 
     def key_up(self, key):
-        self._front()
-        self.pdi.keyUp(check_key(key))
+        self.pdi.keyUp(check_key(key))  # no _front(): see button_up
 
     def press(self, key):
         self._front()

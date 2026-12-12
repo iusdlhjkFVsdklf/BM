@@ -88,3 +88,20 @@ def test_other_keys_ignored(setup):
     runner, storage = setup
     dispatch("f7", runner, storage, reader((1, 1)))
     assert logs(runner) == []
+
+
+def test_on_key_returns_immediately(setup):
+    # pynput calls the handler inside Windows' keyboard hook: slow work there gets the hook removed
+    import time
+    from blockmacro.hotkeys import on_key
+    runner, storage = setup
+    storage.save_macro(AUTOSAVE, macro(workspace()))
+
+    def slow_reader(title):
+        time.sleep(0.5)
+        return (1, 2)
+    t0 = time.monotonic()
+    thread = on_key("f8", runner, storage, slow_reader)
+    assert time.monotonic() - t0 < 0.1
+    thread.join(2)
+    assert logs(runner) == ["Mouse at x=1, y=2 in 'Fake Game'"]

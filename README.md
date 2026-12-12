@@ -72,6 +72,7 @@ Use **Save as…** and **Load…** to keep several macros. Your current work is 
 - **If clicks or keys do nothing in Background mode**, the program reads the hardware directly (common in games). Switch to **Foreground**.
 - **If the log says the capture is black**, the window cannot be captured in the background. Switch to **Foreground**.
 - In Background mode, typing goes to the control you last clicked (or the middle of the window). Click the text box first if typing lands in the wrong place. Combos like `ctrl+c` are unreliable in Background mode.
+- **Display scaling above 100%:** some older programs are not "DPI aware". In Background mode their clicks can land off-target (too far up-left). If that happens, use Foreground mode, or right-click the program's .exe → Properties → Compatibility → Change high DPI settings → tick "Override high DPI scaling behavior" (Application).
 - **Minimized windows can't be seen.** Windows stops drawing them. The window can be behind others, but not minimized.
 
 ## Stopping and safety
@@ -98,8 +99,9 @@ Run through this once on your PC. The program was built and tested on Linux with
 - [ ] **Moved window:** move the target window, run again: clicks still land on the same spot inside it.
 - [ ] **Game, Foreground:** in a game, `press key` / `click on image` work in Foreground mode.
 - [ ] **Display scaling:** at 125% and 150% (Settings → Display → Scale), clicks land exactly on the matched image.
-- [ ] **Minimized window:** minimize the target during a run: the macro stops with "minimized" in the log.
-- [ ] **Closed window:** close the target during a run: the macro stops with "closed" in the log.
+- [ ] **Older program at 150%:** with an old (non-DPI-aware) program, e.g. Paint from Windows 7 era or an older game, check that a Background `click on image` lands on the match. If it doesn't, tell me: this is the one known risk that could not be tested on Linux.
+- [ ] **Minimized window:** minimize the target during a run (with or without image blocks): the macro stops with "minimized" in the log.
+- [ ] **Closed window:** in Foreground mode, hold a key (`key w down` + `wait 30`), close the target: the macro stops with "closed" in the log and **w is not stuck** (type in another app to check).
 - [ ] **Hotkeys:** F8 shows the mouse position, F9 runs, F10 stops (while the game/app has focus).
 - [ ] **Stop during wait:** run `wait until image appears` (timeout 60) and press F10: it stops at once.
 - [ ] **Emergency stop:** during a `repeat forever`, move the mouse to the top-left corner: the macro stops.

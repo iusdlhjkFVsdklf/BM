@@ -1,6 +1,7 @@
 """Global hotkeys: F8 mouse position, F9 run, F10 stop."""
 from __future__ import annotations
 
+import threading
 from typing import Callable
 
 from .interpreter import MacroError
@@ -49,6 +50,14 @@ def dispatch(key: str, runner: Runner, storage: Storage, mouse_reader: MouseRead
             runner.log(f"Mouse at x={pos[0]}, y={pos[1]} in '{title}'")
 
 
+def on_key(key: str, runner: Runner, storage: Storage, mouse_reader: MouseReader) -> threading.Thread:
+    """Handle a hotkey on its own thread. pynput calls us inside Windows' low-level keyboard
+    hook; if the hook is slow, Windows silently removes it and the hotkeys (F10!) stop working."""
+    thread = threading.Thread(target=dispatch, args=(key, runner, storage, mouse_reader), daemon=True)
+    thread.start()
+    return thread
+
+
 def start_listener(runner: Runner, storage: Storage, mouse_reader: MouseReader):
     from pynput import keyboard  # imported here: needs a desktop session
 
@@ -57,7 +66,7 @@ def start_listener(runner: Runner, storage: Storage, mouse_reader: MouseReader):
     def on_press(key):
         name = names.get(key)
         if name:
-            dispatch(name, runner, storage, mouse_reader)
+            on_key(name, runner, storage, mouse_reader)
 
     listener = keyboard.Listener(on_press=on_press)
     listener.daemon = True

@@ -165,3 +165,17 @@ def test_capture_without_target(setup):
     client, _, _ = setup
     r = client.post("/api/capture", json={"settings": {"input_mode": "background", "target_window": ""}})
     assert r.status_code == 400 and "Pick a target window" in r.get_json()["error"]
+
+
+def test_foreign_host_rejected(setup):
+    client, _, _ = setup
+    assert client.get("/api/status", headers={"Host": "evil.example:8765"}).status_code == 403
+    assert client.post("/api/run", json={}, headers={"Host": "evil.example"}).status_code == 403
+
+
+def test_foreign_origin_rejected(setup):
+    client, _, _ = setup
+    r = client.post("/api/stop", headers={"Origin": "http://evil.example"})
+    assert r.status_code == 403
+    assert client.post("/api/stop", headers={"Origin": "http://127.0.0.1:8765"}).status_code == 200
+    assert client.get("/api/status", headers={"Host": "127.0.0.1:8765"}).status_code == 200
