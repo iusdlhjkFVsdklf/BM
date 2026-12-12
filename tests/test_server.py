@@ -1,0 +1,168 @@
+import time
+
+import cv2
+import numpy as np
+import pytest
+
+from blockmacro.env import WindowNotFound, fake_env_factory
+from blockmacro.runner import Runner
+from blockmacro.server import create_app
+from blockmacro.storage import Storage
+from tests.helpers import blk, log, macro, scene_with_patch, txt, wait, workspace
+
+SCENE, PATCH = scene_with_patch()
+SETTINGS = {"input_mode": "background", "target_window": "Fake Game"}
+
+
+@pytest.fixture
+def setup(tmp_path):
+    storage = Storage(tmp_path)
+    factory, _ = fake_env_factory([SCENE])
+    runner = Runner(storage, factory)
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text("<h1>hi</h1>")
+    app = create_app(runner, storage, factory, lambda: ["Fake Game"], web, sleep=lambda s: None)
+    return app.test_client(), runner, storage
+
+
+def wait_state(client, state, timeout=2.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        st = client.get("/api/status").get_json()
+        if st["state"] == state:
+            return st
+        time.sleep(0.02)
+    raise AssertionError(f"state never became {state}")
+
+
+def test_index_served(setup):
+    client, _, _ = setup
+    assert b"hi" in client.get("/").data
+
+
+def test_run_and_status(setup):
+    client, _, _ = setup
+    r = client.post("/api/run", json=macro(workspace(log(txt("hello")))))
+    assert r.status_code == 200 and r.get_json() == {"ok": True}
+    st = wait_state(client, "idle")
+    assert "hello" in [e["text"] for e in st["log"]]
+
+
+def test_status_since(setup):
+    client, runner, _ = setup
+    runner.log("a")
+    seq = client.get("/api/status").get_json()["last_seq"]
+    runner.log("b")
+    assert [e["text"] for e in client.get(f"/api/status?since={seq}").get_json()["log"]] == ["b"]
+
+
+def test_run_busy_then_stop(setup):
+    client, _, _ = setup
+    assert client.post("/api/run", json=macro(workspace(wait(10)))).status_code == 200
+    r = client.post("/api/run", json=macro(workspace(wait(10))))
+    assert r.status_code == 409 and "already running" in r.get_json()["error"]
+    assert client.post("/api/pause").status_code == 200
+    assert client.post("/api/resume").status_code == 200
+    assert client.post("/api/stop").status_code == 200
+    wait_state(client, "stopped")
+
+
+def test_run_without_start_block(setup):
+    client, _, _ = setup
+    r = client.post("/api/run", json=macro({"blocks": {"blocks": []}}))
+    assert r.status_code == 400 and "when Run pressed" in r.get_json()["error"]
+
+
+def test_run_invalid_macro(setup):
+    client, _, _ = setup
+    r = client.post("/api/run", json={"version": 7})
+    assert r.status_code == 400
+
+
+def test_macro_round_trip(setup):
+    client, _, _ = setup
+    m = macro(workspace(log(txt("x"))))
+    assert client.put("/api/macros/my macro", json=m).status_code == 200
+    assert client.get("/api/macros").get_json() == {"names": ["my macro"]}
+    assert client.get("/api/macros/my macro").get_json() == m
+
+
+def test_macro_bad_name_and_missing(setup):
+    client, _, storage = setup
+    assert client.put("/api/macros/..%2Fx", json=macro(workspace())).status_code in (400, 404, 405)
+    assert not (storage.root / "x.json").exists()
+    assert client.put("/api/macros/a.b", json=macro(workspace())).status_code == 400
+    assert client.get("/api/macros/nope").status_code == 404
+    assert client.put("/api/macros/ok", json={"bad": 1}).status_code == 400
+
+
+def test_corrupt_autosave_422(setup, tmp_path):
+    client, _, storage = setup
+    (storage.macros_dir / "_autosave.json").write_text("{broken")
+    r = client.get("/api/macros/_autosave")
+    assert r.status_code == 422 and "error" in r.get_json()
+
+
+def test_static_traversal_refused(setup):
+    client, _, _ = setup
+    assert client.get("/..%2F..%2Fetc%2Fpasswd").status_code == 404
+
+
+def test_windows(setup):
+    client, _, _ = setup
+    assert client.get("/api/windows").get_json() == {"titles": ["Fake Game"]}
+
+
+def test_capture_crop_and_test_template(setup):
+    client, _, storage = setup
+    r = client.post("/api/capture", json={"settings": SETTINGS, "delay": 3})
+    assert r.get_json() == {"width": 300, "height": 200}
+    png = client.get("/api/capture.png")
+    assert png.status_code == 200 and png.data.startswith(b"\x89PNG")
+    r = client.post("/api/templates", json={"name": "btn", "x": 50, "y": 40, "w": 30, "h": 20})
+    assert r.status_code == 200
+    assert client.get("/api/templates").get_json() == {"names": ["btn"]}
+    assert client.get("/api/templates/btn.png").data.startswith(b"\x89PNG")
+    r = client.post("/api/templates/btn/test", json={"settings": SETTINGS, "confidence": 0.85, "use_color": False})
+    res = r.get_json()
+    assert res["found"] is True and (res["left"], res["top"], res["width"], res["height"]) == (50, 40, 30, 20)
+    assert res["score"] > 0.99
+
+
+def test_test_template_too_big_not_found(setup):
+    client, _, storage = setup
+    storage.save_template("huge", np.zeros((500, 500, 3), np.uint8))
+    res = client.post("/api/templates/huge/test", json={"settings": SETTINGS, "confidence": 0.85}).get_json()
+    assert res["found"] is False and res["score"] == 0
+
+
+def test_crop_errors(setup):
+    client, _, _ = setup
+    assert client.post("/api/templates", json={"name": "a", "x": 0, "y": 0, "w": 10, "h": 10}).status_code == 404
+    client.post("/api/capture", json={"settings": SETTINGS, "delay": 0})
+    assert client.post("/api/templates", json={"name": "a", "x": 290, "y": 0, "w": 30, "h": 10}).status_code == 400
+    assert client.post("/api/templates", json={"name": "a", "x": 0, "y": 0, "w": 3, "h": 10}).status_code == 400
+    assert client.post("/api/templates", json={"name": "a/b", "x": 0, "y": 0, "w": 10, "h": 10}).status_code == 400
+
+
+def test_missing_template_png_and_test(setup):
+    client, _, _ = setup
+    assert client.get("/api/templates/nope.png").status_code == 404
+    assert client.post("/api/templates/nope/test", json={"settings": SETTINGS}).status_code == 404
+
+
+def test_capture_window_not_open(tmp_path):
+    storage = Storage(tmp_path)
+
+    def factory(settings):
+        raise WindowNotFound(settings["target_window"])
+    app = create_app(Runner(storage, factory), storage, factory, lambda: [], tmp_path, sleep=lambda s: None)
+    r = app.test_client().post("/api/capture", json={"settings": {"input_mode": "background", "target_window": "Notepad"}})
+    assert r.status_code == 404 and "Notepad" in r.get_json()["error"]
+
+
+def test_capture_without_target(setup):
+    client, _, _ = setup
+    r = client.post("/api/capture", json={"settings": {"input_mode": "background", "target_window": ""}})
+    assert r.status_code == 400 and "Pick a target window" in r.get_json()["error"]

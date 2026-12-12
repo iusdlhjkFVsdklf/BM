@@ -1,0 +1,219 @@
+"""HTTP API used by the editor page. Binds to 127.0.0.1 only (see run.py)."""
+from __future__ import annotations
+
+import threading
+import time
+from pathlib import Path
+from typing import Callable
+
+from flask import Flask, Response, jsonify, request, send_from_directory
+
+from .env import EnvFactory, WindowGone, WindowNotFound
+from .interpreter import MacroError
+from .runner import Runner, RunnerBusy
+from .storage import INPUT_MODES, InvalidName, Storage
+from .vision import best_match, encode_png
+
+
+def _err(message: str, code: int):
+    return jsonify({"error": message}), code
+
+
+def create_app(
+    runner: Runner,
+    storage: Storage,
+    env_factory: EnvFactory,
+    list_windows: Callable[[], list[str]],
+    web_dir: Path,
+    sleep: Callable[[float], None] = time.sleep,
+) -> Flask:
+    app = Flask(__name__, static_folder=None)
+    web_dir = Path(web_dir)
+    last_capture: dict = {"image": None}
+    capture_lock = threading.Lock()
+
+    # ---- page ----------------------------------------------------------------
+    @app.get("/")
+    def index():
+        return send_from_directory(web_dir, "index.html")
+
+    @app.get("/<path:path>")
+    def static_file(path):
+        return send_from_directory(web_dir, path)
+
+    # ---- runner --------------------------------------------------------------
+    @app.get("/api/status")
+    def status():
+        try:
+            since = int(request.args.get("since", 0))
+        except ValueError:
+            since = 0
+        return jsonify(runner.status(since))
+
+    @app.post("/api/run")
+    def run():
+        macro = request.get_json(silent=True)
+        try:
+            runner.start(macro)
+        except RunnerBusy as exc:
+            return _err(str(exc), 409)
+        except MacroError as exc:
+            return _err(exc.message, 400)
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            return _err(f"Invalid macro: {exc}", 400)
+        return jsonify({"ok": True})
+
+    @app.post("/api/stop")
+    def stop():
+        runner.stop()
+        return jsonify({"ok": True})
+
+    @app.post("/api/pause")
+    def pause():
+        runner.pause()
+        return jsonify({"ok": True})
+
+    @app.post("/api/resume")
+    def resume():
+        runner.resume()
+        return jsonify({"ok": True})
+
+    # ---- macros --------------------------------------------------------------
+    @app.get("/api/macros")
+    def macros():
+        return jsonify({"names": storage.list_macros()})
+
+    @app.get("/api/macros/<name>")
+    def get_macro(name):
+        try:
+            return jsonify(storage.load_macro(name))
+        except InvalidName as exc:
+            return _err(str(exc), 400)
+        except FileNotFoundError as exc:
+            return _err(str(exc), 404)
+        except ValueError as exc:
+            return _err(str(exc), 422)
+
+    @app.put("/api/macros/<name>")
+    def put_macro(name):
+        try:
+            storage.save_macro(name, request.get_json(silent=True))
+        except (ValueError, TypeError, AttributeError) as exc:  # InvalidName is a ValueError
+            return _err(str(exc), 400)
+        return jsonify({"ok": True})
+
+    # ---- windows -------------------------------------------------------------
+    @app.get("/api/windows")
+    def windows():
+        try:
+            titles = list_windows()
+        except Exception as exc:
+            return _err(f"Could not list windows: {exc}", 500)
+        return jsonify({"titles": titles})
+
+    # ---- capture + templates ---------------------------------------------------
+    def grab_target(settings):
+        """Returns (image, None) or (None, error response)."""
+        if not isinstance(settings, dict):
+            return None, _err("Missing settings", 400)
+        title = str(settings.get("target_window", "")).strip()
+        if not title:
+            return None, _err("Pick a target window first", 400)
+        mode = settings.get("input_mode", "background")
+        if mode not in INPUT_MODES:
+            return None, _err(f"Unknown input mode '{mode}'", 400)
+        try:
+            env = env_factory({"input_mode": mode, "target_window": title})
+            image = env.screen.grab()
+        except WindowNotFound:
+            return None, _err(f"Window '{title}' is not open", 404)
+        except WindowGone as exc:
+            return None, _err(str(exc), 409)
+        with capture_lock:
+            last_capture["image"] = image
+        return image, None
+
+    @app.post("/api/capture")
+    def capture():
+        body = request.get_json(silent=True) or {}
+        try:
+            delay = min(10.0, max(0.0, float(body.get("delay", 0))))
+        except (TypeError, ValueError):
+            delay = 0.0
+        if delay:
+            sleep(delay)
+        image, error = grab_target(body.get("settings"))
+        if error:
+            return error
+        h, w = image.shape[:2]
+        return jsonify({"width": int(w), "height": int(h)})
+
+    @app.get("/api/capture.png")
+    def capture_png():
+        with capture_lock:
+            image = last_capture["image"]
+        if image is None:
+            return _err("No capture yet", 404)
+        return Response(encode_png(image), mimetype="image/png", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/templates")
+    def templates():
+        return jsonify({"names": storage.list_templates()})
+
+    @app.get("/api/templates/<name>.png")
+    def template_png(name):
+        try:
+            image = storage.load_template(name)
+        except InvalidName as exc:
+            return _err(str(exc), 400)
+        except FileNotFoundError as exc:
+            return _err(str(exc), 404)
+        return Response(encode_png(image), mimetype="image/png", headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/templates")
+    def save_template():
+        body = request.get_json(silent=True) or {}
+        with capture_lock:
+            image = last_capture["image"]
+        if image is None:
+            return _err("Capture the window first", 404)
+        try:
+            x, y, w, h = (int(body[k]) for k in ("x", "y", "w", "h"))
+        except (KeyError, TypeError, ValueError):
+            return _err("Box needs x, y, w and h", 400)
+        ih, iw = image.shape[:2]
+        if w < 4 or h < 4:
+            return _err("Box is too small (at least 4 x 4 pixels)", 400)
+        if x < 0 or y < 0 or x + w > iw or y + h > ih:
+            return _err("Box is outside the capture", 400)
+        try:
+            storage.save_template(str(body.get("name", "")), image[y : y + h, x : x + w].copy())
+        except ValueError as exc:
+            return _err(str(exc), 400)
+        return jsonify({"ok": True})
+
+    @app.post("/api/templates/<name>/test")
+    def test_template(name):
+        body = request.get_json(silent=True) or {}
+        try:
+            template = storage.load_template(name)
+        except InvalidName as exc:
+            return _err(str(exc), 400)
+        except FileNotFoundError as exc:
+            return _err(str(exc), 404)
+        image, error = grab_target(body.get("settings"))
+        if error:
+            return error
+        try:
+            confidence = min(0.99, max(0.50, float(body.get("confidence", 0.85))))
+        except (TypeError, ValueError):
+            confidence = 0.85
+        m = best_match(image, template, bool(body.get("use_color", False)))
+        if m is None:
+            return jsonify({"found": False, "score": 0, "left": 0, "top": 0, "width": 0, "height": 0})
+        return jsonify({
+            "found": m.score >= confidence, "score": round(m.score, 4),
+            "left": m.left, "top": m.top, "width": m.width, "height": m.height,
+        })
+
+    return app
