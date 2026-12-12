@@ -1,1 +1,52 @@
-<!DOCTYPE html><html><body><h1>BlockMacro</h1></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>BlockMacro</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="topbar">
+    <span class="brand">BlockMacro</span>
+    <label class="group">Window
+      <select id="window-select" title="The window this macro controls"></select>
+      <button id="window-refresh" title="Refresh window list">&#x21bb;</button>
+    </label>
+    <label class="group">Input
+      <select id="mode-select" title="Background: window doesn't need focus. Foreground: real input, window comes to front (for games).">
+        <option value="background">Background</option>
+        <option value="foreground">Foreground</option>
+      </select>
+    </label>
+    <span class="group">
+      <button id="run-btn" class="primary" title="Run (F9)">&#9654; Run</button>
+      <button id="pause-btn" title="Pause / resume">&#10073;&#10073; Pause</button>
+      <button id="stop-btn" class="danger" title="Stop (F10)">&#9632; Stop</button>
+      <span id="state-badge" class="badge idle">idle</span>
+    </span>
+    <span class="group">
+      <button id="save-btn" title="Save this macro under a name">Save as&hellip;</button>
+      <select id="load-select" title="Saved macros"><option value="">Load&hellip;</option></select>
+    </span>
+    <span class="group" id="tools-slot"></span>
+  </header>
+  <main>
+    <div id="blockly"></div>
+  </main>
+  <footer id="logpanel">
+    <div class="loghead">Log <span class="hint">F9 run &middot; F10 stop &middot; F8 mouse position &middot; mouse to top-left corner = emergency stop</span>
+      <button id="log-clear">clear</button></div>
+    <div id="log"></div>
+  </footer>
+  <div id="modal" class="hidden"><div class="modal-box" id="modal-box"></div></div>
+
+  <script src="vendor/blockly/blockly_compressed.js"></script>
+  <script src="vendor/blockly/blocks_compressed.js"></script>
+  <script src="vendor/blockly/msg/en.js"></script>
+  <script src="blocks.js"></script>
+  <script src="app.js"></script>
+  <script src="tools.js"></script>
+</body>
+</html>
