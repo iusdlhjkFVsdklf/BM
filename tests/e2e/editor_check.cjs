@@ -146,6 +146,14 @@ async function main() {
     await page.waitForFunction(() => document.getElementById("state-badge").textContent === "error");
     await page.waitForFunction(() => bm.workspace.getBlockById("badkey").getColour().toLowerCase() === "#d32f2f");
 
+    // 9. updater: version shown; in fake mode the check reports "latest version"
+    const version = fs.readFileSync(path.join(ROOT, "VERSION"), "utf8").trim();
+    await page.waitForFunction((v) => document.getElementById("version-label").textContent === "v" + v, version);
+    await page.click("#update-btn");
+    await page.waitForFunction(() => document.getElementById("update-btn").title.includes("You have the latest version"));
+    const logText = await page.textContent("#log");
+    assert(logText.includes("You have the latest version (v" + version + ")"), "update check logged: " + logText.slice(-200));
+
     const real = errors.filter((e) => !e.startsWith("Failed to load resource"));
     assert(real.length === 0, "no console errors: " + real.join(" | "));
     console.log("OK");

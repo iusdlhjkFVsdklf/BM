@@ -189,3 +189,66 @@ def test_korean_template_name(setup):
     from urllib.parse import quote
     res = client.post(f"/api/templates/{quote('확인 버튼')}/test", json={"settings": SETTINGS}).get_json()
     assert res["found"] is True and (res["left"], res["top"]) == (50, 40)
+
+
+class FakeUpdater:
+    def __init__(self, fail=False):
+        self.fail = fail
+        self.applied = False
+
+    def current_version(self):
+        return "1.0.0"
+
+    def check(self):
+        from blockmacro.updater import UpdateError
+        if self.fail:
+            raise UpdateError("Could not reach GitHub: offline")
+        return {"current": "1.0.0", "latest": "1.1.0", "available": True}
+
+    def apply(self):
+        self.applied = True
+        return "1.1.0"
+
+
+def make_update_app(tmp_path, updater, restarts):
+    storage = Storage(tmp_path)
+    factory, _ = fake_env_factory([SCENE])
+    runner = Runner(storage, factory)
+    app = create_app(runner, storage, factory, lambda: ["Fake Game"], tmp_path, sleep=lambda s: None,
+                     updater=updater, restart=lambda: restarts.append(1), restart_delay=0.01)
+    return app.test_client(), runner
+
+
+def test_version_and_check(tmp_path):
+    client, _ = make_update_app(tmp_path, FakeUpdater(), [])
+    assert client.get("/api/version").get_json() == {"version": "1.0.0"}
+    assert client.get("/api/update/check").get_json() == {"current": "1.0.0", "latest": "1.1.0", "available": True}
+
+
+def test_check_offline_502(tmp_path):
+    client, _ = make_update_app(tmp_path, FakeUpdater(fail=True), [])
+    r = client.get("/api/update/check")
+    assert r.status_code == 502 and "Could not reach GitHub" in r.get_json()["error"]
+
+
+def test_apply_then_restart(tmp_path):
+    restarts = []
+    up = FakeUpdater()
+    client, _ = make_update_app(tmp_path, up, restarts)
+    r = client.post("/api/update/apply")
+    assert r.get_json() == {"ok": True, "version": "1.1.0"}
+    deadline = time.monotonic() + 2
+    while not restarts and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert up.applied and restarts == [1]
+
+
+def test_apply_refused_while_running(tmp_path):
+    restarts = []
+    up = FakeUpdater()
+    client, runner = make_update_app(tmp_path, up, restarts)
+    client.post("/api/run", json=macro(workspace(wait(10))))
+    r = client.post("/api/update/apply")
+    assert r.status_code == 409 and not up.applied
+    runner.stop()
+    runner.wait_until_done(1)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 import threading
 import webbrowser
 from pathlib import Path
@@ -9,6 +10,7 @@ from pathlib import Path
 from blockmacro.runner import Runner
 from blockmacro.server import create_app
 from blockmacro.storage import Storage
+from blockmacro.updater import OfflineUpdater, Updater, restart_program
 from blockmacro.winapi import enable_dpi_awareness
 
 ROOT = Path(__file__).resolve().parent
@@ -36,7 +38,15 @@ def main() -> None:
         env_factory, list_windows, mouse_reader = make_env, list_window_titles, mouse_in_window
 
     runner = Runner(storage, env_factory)
-    app = create_app(runner, storage, env_factory, list_windows, ROOT / "web")
+    updater = OfflineUpdater(ROOT) if args.fake else Updater(ROOT)
+
+    def restart() -> None:
+        runner.stop()
+        runner.wait_until_done(3)
+        restart_program(sys.argv)
+
+    app = create_app(runner, storage, env_factory, list_windows, ROOT / "web",
+                     updater=updater, restart=restart)
 
     if not args.fake:
         from blockmacro.hotkeys import start_listener
@@ -44,7 +54,7 @@ def main() -> None:
         start_listener(runner, storage, mouse_reader)
 
     url = f"http://127.0.0.1:{args.port}/"
-    print(f"BlockMacro is running at {url}  (F9 run, F10 stop, F8 mouse position; Ctrl+C here to quit)")
+    print(f"BlockMacro {updater.current_version()} is running at {url}  (F9 run, F10 stop, F8 mouse position; Ctrl+C here to quit)")
     if not args.no_browser:
         threading.Timer(1.0, webbrowser.open, args=(url,)).start()
     app.run(host="127.0.0.1", port=args.port, threaded=True)

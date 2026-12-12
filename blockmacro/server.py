@@ -14,6 +14,7 @@ from .env import EnvFactory, WindowGone, WindowNotFound
 from .interpreter import MacroError
 from .runner import Runner, RunnerBusy
 from .storage import INPUT_MODES, InvalidName, Storage
+from .updater import UpdateError
 from .vision import best_match, encode_png
 
 
@@ -35,8 +36,13 @@ def create_app(
     list_windows: Callable[[], list[str]],
     web_dir: Path,
     sleep: Callable[[float], None] = time.sleep,
+    updater=None,
+    restart: Callable[[], None] | None = None,
+    restart_delay: float = 1.0,
 ) -> Flask:
     app = Flask(__name__, static_folder=None)
+    update_lock = threading.Lock()
+    updating = {"busy": False}
     web_dir = Path(web_dir)
     last_capture: dict = {"image": None}
     capture_lock = threading.Lock()
@@ -72,6 +78,8 @@ def create_app(
     @app.post("/api/run")
     def run():
         macro = request.get_json(silent=True)
+        if updating["busy"]:
+            return _err("An update is being installed", 409)
         try:
             runner.start(macro)
         except RunnerBusy as exc:
@@ -234,5 +242,43 @@ def create_app(
             "found": m.score >= confidence, "score": round(m.score, 4),
             "left": m.left, "top": m.top, "width": m.width, "height": m.height,
         })
+
+    # ---- updates -------------------------------------------------------------
+    @app.get("/api/version")
+    def version():
+        return jsonify({"version": updater.current_version() if updater else "dev"})
+
+    @app.get("/api/update/check")
+    def update_check():
+        if updater is None:
+            return _err("Updates are turned off", 503)
+        try:
+            return jsonify(updater.check())
+        except UpdateError as exc:
+            return _err(str(exc), 502)
+
+    @app.post("/api/update/apply")
+    def update_apply():
+        if updater is None:
+            return _err("Updates are turned off", 503)
+        if not update_lock.acquire(blocking=False):
+            return _err("An update is already being installed", 409)
+        try:
+            updating["busy"] = True  # blocks new runs from here on
+            if runner.state in ("running", "paused"):
+                updating["busy"] = False
+                return _err("Stop the macro before updating", 409)
+            try:
+                new_version = updater.apply()
+            except UpdateError as exc:
+                updating["busy"] = False
+                return _err(str(exc), 502)
+        finally:
+            update_lock.release()
+        if restart is not None:
+            timer = threading.Timer(restart_delay, restart)
+            timer.daemon = True
+            timer.start()
+        return jsonify({"ok": True, "version": new_version})
 
     return app

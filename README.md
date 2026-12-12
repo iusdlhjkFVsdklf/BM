@@ -75,6 +75,18 @@ Use **Save as…** and **Load…** to keep several macros. Your current work is 
 - **Emergency stop:** move your real mouse into the **top-left corner** of the screen.
 - If a block fails (template missing, window closed, unknown key…), the macro stops, that block turns **red** and the reason is in the log.
 
+## Updating
+
+BlockMacro updates itself from its GitHub repository (github.com/iusdlhjkFVsdklf/BM).
+
+- The version is shown next to the name in the top bar (for example `v1.0.0 ↻`). It checks for a new version each time the page opens. Click it to check again.
+- When there is a new version, it changes to **→ update to v1.1.0**. Click it and confirm. BlockMacro downloads the new version, restarts, and the page reloads by itself.
+- Your `macros` and `templates` folders are never touched. The old version is copied to `backup/<version>-<date>/` first, and if anything goes wrong while files are replaced, the old version is put back.
+- Stop a running macro before updating: the update waits for that.
+- Restarting by itself works when BlockMacro was started with `start.bat`, which also installs any new packages the update needs.
+
+**Publishing a new version (for the maintainer):** raise the number in `VERSION` (e.g. `1.0.0` → `1.0.1`) and push to the `main` branch. Every BlockMacro copy then offers the update.
+
 ## Good to know
 
 - If the target program runs **as administrator**, Windows blocks input from normal programs: start BlockMacro as administrator too (right-click `start.bat` → Run as administrator).
@@ -99,6 +111,7 @@ Run through this once on your PC. The program was built and tested on Linux with
 - [ ] **Hotkeys:** F8 shows the mouse position, F9 runs, F10 stops (while the game/app has focus).
 - [ ] **Stop during wait:** run `wait until image appears` (timeout 60) and press F10: it stops at once.
 - [ ] **Emergency stop:** during a `repeat forever`, move the mouse to the top-left corner: the macro stops.
+- [ ] **Update:** after a newer `VERSION` is pushed to GitHub, the top bar offers the update; installing it restarts BlockMacro in the same console window, the page reloads, and your macros and templates are still there.
 
 ## For developers
 

@@ -26,12 +26,26 @@ exit /b 1
 
 :found
 echo Using %PY%
+set "BM_LAUNCHER=1"
+set "BM_RESTART="
+
+:install
 echo Installing / checking the required packages (first time can take a minute)...
 %PY% -m pip install --quiet --disable-pip-version-check -r requirements.txt
 if errorlevel 1 goto pipfail
-%PY% run.py %*
-pause
-exit /b 0
+rem One block, read by cmd all at once: an update may replace this file while
+rem BlockMacro runs. Exit code 3 means "updated, start again".
+(
+  %PY% run.py %* %BM_RESTART%
+  if errorlevel 3 if not errorlevel 4 (
+    set "BM_RESTART=--no-browser"
+    echo.
+    echo BlockMacro was updated. Starting the new version...
+    goto install
+  )
+  pause
+  exit /b 0
+)
 
 :pipfail
 echo.
