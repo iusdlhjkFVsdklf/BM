@@ -1,2 +1,2 @@
 """Importing this package registers every block type."""
-from . import control, logic  # noqa: F401
+from . import control, input_blocks, logic  # noqa: F401
