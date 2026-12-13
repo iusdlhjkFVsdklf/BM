@@ -16,6 +16,9 @@
     $("modal").classList.add("hidden");
     $("modal-box").innerHTML = "";
   }
+  bm.esc = esc;
+  bm.openModal = openModal;
+  bm.closeModal = closeModal;
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !$("modal").classList.contains("hidden")) closeModal();
   });
@@ -29,7 +32,9 @@
   }
 
   // ---- capture -------------------------------------------------------------------
-  async function captureTemplate() {
+  // presetName: re-capture an existing template under the same name (no "replace?" question for it).
+  async function captureTemplate(presetName) {
+    if (typeof presetName !== "string") presetName = "";
     if (!needTarget()) return;
     // Capture right away: Background mode captures covered windows, Foreground brings the window to front.
     const r = await bm.api("POST", "/api/capture", { settings: bm.settings });
@@ -39,12 +44,13 @@
       $("m-close").onclick = closeModal;
       return;
     }
-    showCropper(r.data.width, r.data.height);
+    showCropper(r.data.width, r.data.height, presetName);
   }
+  bm.recapture = captureTemplate;
 
-  function showCropper(width, height) {
+  function showCropper(width, height, presetName) {
     openModal(
-      '<h2>Drag a box around the thing to find</h2>' +
+      '<h2>' + (presetName ? "Re-capture '" + esc(presetName) + "': drag a new box" : "Drag a box around the thing to find") + '</h2>' +
       '<div class="shot-wrap" id="shot-wrap"><img id="capture-img" draggable="false" width="' + width +
       '" height="' + height + '" src="/api/capture.png?t=' + Date.now() + '"><div class="sel-box" id="sel-box" hidden></div></div>' +
       '<div class="modal-row"><span id="sel-info">No box yet</span></div>' +
@@ -93,13 +99,14 @@
       err.textContent = "";
       if (!box || box.w < 4 || box.h < 4) return (err.textContent = "Drag a box first (at least 4 x 4 pixels).");
       if (!bm.NAME_RE.test(name)) return (err.textContent = "Use 1-64 letters (Korean is fine), numbers, spaces, - or _. No space at the start or end.");
-      if (bm.templateNames.includes(name) && !window.confirm("Replace the template '" + name + "'?")) return;
+      if (name !== presetName && bm.templateNames.includes(name) && !window.confirm("Replace the template '" + name + "'?")) return;
       const r = await bm.api("POST", "/api/templates", Object.assign({ name }, box));
       if (!r.ok) return (err.textContent = (r.data && r.data.error) || "Save failed");
       await bm.refreshTemplates();
-      bm.log("Saved template '" + name + "' (" + box.w + " x " + box.h + ")");
+      bm.log((name === presetName ? "Re-captured" : "Saved") + " template '" + name + "' (" + box.w + " x " + box.h + ")");
       closeModal();
     };
+    $("tpl-name").value = presetName;
     $("tpl-name").focus();
   }
 
@@ -157,9 +164,11 @@
   function addButtons() {
     const slot = $("tools-slot");
     slot.innerHTML =
-      '<button id="capture-btn" title="Capture a template image from the target window">Capture template</button>' +
-      '<button id="test-btn" title="Check whether a template is found in the target window now">Test template</button>';
-    $("capture-btn").onclick = captureTemplate;
+      '<button id="capture-btn" title="Capture a template image from the target window">Capture</button>' +
+      '<button id="test-btn" title="Check whether a template is found in the target window now">Test</button>' +
+      '<button id="manage-btn" title="Rename, re-capture or delete templates and saved macros">Manage</button>';
+    $("manage-btn").onclick = () => bm.openManage();
+    $("capture-btn").onclick = () => captureTemplate();
     $("test-btn").onclick = testTemplate;
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", addButtons);

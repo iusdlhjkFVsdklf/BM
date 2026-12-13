@@ -4,7 +4,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import tempfile
+import time
 from pathlib import Path
 
 import cv2
@@ -90,15 +92,7 @@ class Storage:
     def save_macro(self, name: str, macro: dict) -> None:
         path = self._macro_path(name)
         validate_macro(macro)
-        fd, tmp = tempfile.mkstemp(dir=self.macros_dir, suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(macro, f, indent=1)
-            os.replace(tmp, path)
-        except BaseException:
-            if os.path.exists(tmp):
-                os.remove(tmp)
-            raise
+        _write_json(path, macro)
 
     # templates
     def list_templates(self) -> list[str]:
@@ -128,3 +122,139 @@ class Storage:
         if not ok:
             raise ValueError("Could not encode template image")
         path.write_bytes(buf.tobytes())
+
+    # managing (rename / duplicate / delete); deleted files go to trash/
+    def _user_macro_path(self, name: str) -> Path:
+        """Path of a macro the user may manage: '_' names (the autosave) are off limits."""
+        if isinstance(name, str) and name.startswith("_"):
+            raise InvalidName(f"Invalid name '{name}': macro names can't start with '_'")
+        return self._macro_path(name)
+
+    def _to_trash(self, path: Path, kind: str) -> Path:
+        folder = self.root / "trash" / kind
+        folder.mkdir(parents=True, exist_ok=True)
+        base = f"{path.stem} {time.strftime('%Y%m%d-%H%M%S')}"
+        dest = folder / f"{base}{path.suffix}"
+        n = 2
+        while dest.exists():
+            dest = folder / f"{base} {n}{path.suffix}"
+            n += 1
+        shutil.move(str(path), str(dest))
+        return dest
+
+    def template_usage(self) -> dict[str, list[str]]:
+        usage: dict[str, list[str]] = {}
+        for name in self.list_macros():
+            try:
+                data = json.loads(self._macro_path(name).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            for ref in set(_template_refs(data)):
+                usage.setdefault(ref, []).append(name)
+        return {k: sorted(v) for k, v in usage.items()}
+
+    def rename_template(self, old: str, new: str) -> dict[str, list[str]]:
+        """Rename the PNG and the references in every macro file.
+        Returns {"updated": [...], "failed": [...]}: visible macro names changed, and those that could
+        not be written (e.g. locked on Windows); one failure does not stop the rest."""
+        src, dst = self.template_path(old), self.template_path(new)
+        if not src.exists():
+            raise FileNotFoundError(f"Template '{old}' not found")
+        if old == new:
+            return {"updated": [], "failed": []}
+        if _taken(src, dst):
+            raise FileExistsError(f"A template named '{new}' already exists")
+        os.replace(src, dst)
+        updated, failed = [], []
+        for path in sorted(self.macros_dir.glob("*.json")):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue  # damaged macro: leave it alone
+            if not _rename_refs(data, old, new):
+                continue
+            try:
+                _write_json(path, data)
+            except OSError:
+                failed.append(path.stem)
+                continue
+            updated.append(path.stem)
+        visible = lambda names: [n for n in names if not n.startswith("_")]  # noqa: E731
+        return {"updated": visible(updated), "failed": visible(failed)}
+
+    def delete_template(self, name: str) -> Path:
+        path = self.template_path(name)
+        if not path.exists():
+            raise FileNotFoundError(f"Template '{name}' not found")
+        return self._to_trash(path, "templates")
+
+    def rename_macro(self, old: str, new: str) -> None:
+        src, dst = self._user_macro_path(old), self._user_macro_path(new)
+        if not src.exists():
+            raise FileNotFoundError(f"Macro '{old}' not found")
+        if old == new:
+            return
+        if _taken(src, dst):
+            raise FileExistsError(f"A macro named '{new}' already exists")
+        os.replace(src, dst)
+
+    def duplicate_macro(self, old: str, new: str) -> None:
+        src, dst = self._user_macro_path(old), self._user_macro_path(new)
+        if not src.exists():
+            raise FileNotFoundError(f"Macro '{old}' not found")
+        if dst.exists():
+            raise FileExistsError(f"A macro named '{new}' already exists")
+        shutil.copyfile(src, dst)
+
+    def delete_macro(self, name: str) -> Path:
+        path = self._user_macro_path(name)
+        if not path.exists():
+            raise FileNotFoundError(f"Macro '{name}' not found")
+        return self._to_trash(path, "macros")
+
+
+def _write_json(path: Path, data) -> None:
+    """Write atomically: a crash never leaves a half-written macro."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=1)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+
+
+def _taken(src: Path, dst: Path) -> bool:
+    """dst is another file. A case-only rename (ok -> OK) is the same file on Windows."""
+    return dst.exists() and not (src.exists() and os.path.samefile(src, dst))
+
+
+def _template_refs(node) -> list[str]:
+    out = []
+    if isinstance(node, dict):
+        fields = node.get("fields")
+        if isinstance(fields, dict) and isinstance(fields.get("TEMPLATE"), str):
+            out.append(fields["TEMPLATE"])
+        for v in node.values():
+            out += _template_refs(v)
+    elif isinstance(node, list):
+        for v in node:
+            out += _template_refs(v)
+    return out
+
+
+def _rename_refs(node, old: str, new: str) -> bool:
+    changed = False
+    if isinstance(node, dict):
+        fields = node.get("fields")
+        if isinstance(fields, dict) and fields.get("TEMPLATE") == old:
+            fields["TEMPLATE"] = new
+            changed = True
+        for v in node.values():
+            changed = _rename_refs(v, old, new) or changed
+    elif isinstance(node, list):
+        for v in node:
+            changed = _rename_refs(v, old, new) or changed
+    return changed

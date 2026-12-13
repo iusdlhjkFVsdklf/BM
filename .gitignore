@@ -5,3 +5,5 @@ macros/*.json
 templates/*.png
 .superpowers/
 node_modules/
+backup/
+trash/

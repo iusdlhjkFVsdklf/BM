@@ -252,3 +252,62 @@ def test_apply_refused_while_running(tmp_path):
     assert r.status_code == 409 and not up.applied
     runner.stop()
     runner.wait_until_done(1)
+
+
+# ---- managing templates and macros ---------------------------------------------
+def library_setup(setup):
+    from blockmacro.storage import new_macro
+    client, _, storage = setup
+    storage.save_template("btn", np.full((8, 10, 3), 50, np.uint8))
+    storage.save_template("other", np.full((4, 6, 3), 50, np.uint8))
+    ws = {"blocks": {"blocks": [{"type": "image_click", "fields": {"TEMPLATE": "btn"}}]}}
+    storage.save_macro("a", new_macro(ws))
+    storage.save_macro("b", new_macro({}))
+    return client, storage
+
+
+def test_library_lists_sizes_and_usage(setup):
+    client, _ = library_setup(setup)
+    data = client.get("/api/library").get_json()
+    assert data["templates"] == [
+        {"name": "btn", "width": 10, "height": 8, "used_by": ["a"]},
+        {"name": "other", "width": 6, "height": 4, "used_by": []},
+    ]
+    assert data["macros"] == ["a", "b"]
+
+
+def test_template_rename_endpoint(setup):
+    client, storage = library_setup(setup)
+    r = client.post("/api/templates/btn/rename", json={"new_name": "확인"})
+    assert r.status_code == 200 and r.get_json() == {"ok": True, "updated": ["a"], "failed": []}
+    assert storage.list_templates() == ["other", "확인"]
+    assert client.post("/api/templates/확인/rename", json={"new_name": "other"}).status_code == 409
+    assert client.post("/api/templates/nope/rename", json={"new_name": "x"}).status_code == 404
+    assert client.post("/api/templates/other/rename", json={"new_name": "a:b"}).status_code == 400
+    assert client.post("/api/templates/other/rename", json={}).status_code == 400
+
+
+def test_template_delete_endpoint(setup):
+    client, storage = library_setup(setup)
+    assert client.delete("/api/templates/btn").get_json() == {"ok": True}
+    assert storage.list_templates() == ["other"]
+    assert client.delete("/api/templates/btn").status_code == 404
+
+
+def test_macro_rename_duplicate_delete_endpoints(setup):
+    client, storage = library_setup(setup)
+    assert client.post("/api/macros/a/duplicate", json={"new_name": "a copy"}).get_json() == {"ok": True}
+    assert client.post("/api/macros/a copy/rename", json={"new_name": "농사"}).get_json() == {"ok": True}
+    assert storage.list_macros() == ["a", "b", "농사"]
+    assert client.post("/api/macros/a/rename", json={"new_name": "b"}).status_code == 409
+    assert client.post("/api/macros/a/rename", json={"new_name": "_x"}).status_code == 400
+    assert client.delete("/api/macros/_autosave").status_code == 400
+    assert client.delete("/api/macros/농사").get_json() == {"ok": True}
+    assert client.delete("/api/macros/농사").status_code == 404
+    assert storage.list_macros() == ["a", "b"]
+
+
+def test_delete_needs_local_origin(setup):
+    client, storage = library_setup(setup)
+    r = client.delete("/api/templates/btn", headers={"Origin": "http://evil.example"})
+    assert r.status_code == 403 and storage.list_templates() == ["btn", "other"]

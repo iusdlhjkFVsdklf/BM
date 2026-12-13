@@ -169,3 +169,8 @@ def test_unchanged_files_are_not_rewritten(root):
     up.apply()
     assert (root / "start.bat").stat().st_mtime == 1000
     assert (root / "VERSION").read_text() == "1.1.0\n"
+
+
+def test_trash_is_protected():
+    from blockmacro.updater import PROTECTED
+    assert "trash" in PROTECTED

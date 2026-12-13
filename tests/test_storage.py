@@ -100,3 +100,153 @@ def test_unicode_names_allowed(tmp_path, name):
 def test_windows_unsafe_names_rejected(tmp_path, bad):
     with pytest.raises(InvalidName):
         Storage(tmp_path).save_template(bad, np.zeros((4, 4, 3), np.uint8))
+
+
+# ---- managing templates and macros -------------------------------------------------
+IMG = np.full((8, 10, 3), 200, np.uint8)
+
+
+def ws_using(name):
+    """A workspace with the template used inside an if, inside a loop (nested)."""
+    click = {"type": "image_click", "fields": {"TEMPLATE": name, "BUTTON": "left"}}
+    iff = {"type": "controls_if", "inputs": {"IF0": {"block": {"type": "image_found", "fields": {"TEMPLATE": name}}},
+                                              "DO0": {"block": click}}}
+    loop = {"type": "macro_forever", "inputs": {"DO": {"block": iff}}}
+    return {"blocks": {"languageVersion": 0, "blocks": [{"type": "macro_start", "inputs": {"DO": {"block": loop}}}]}}
+
+
+def all_template_refs(node):
+    out = []
+    if isinstance(node, dict):
+        if isinstance(node.get("fields"), dict) and "TEMPLATE" in node["fields"]:
+            out.append(node["fields"]["TEMPLATE"])
+        for v in node.values():
+            out += all_template_refs(v)
+    elif isinstance(node, list):
+        for v in node:
+            out += all_template_refs(v)
+    return out
+
+
+@pytest.fixture
+def lib(tmp_path):
+    s = Storage(tmp_path)
+    s.save_template("btn", IMG)
+    s.save_template("other", IMG)
+    s.save_macro("a", new_macro(ws_using("btn")))
+    s.save_macro("b", new_macro(ws_using("other")))
+    s.save_macro(AUTOSAVE, new_macro(ws_using("btn")))
+    return s
+
+
+def test_rename_template_updates_macros(lib):
+    assert lib.rename_template("btn", "확인") == {"updated": ["a"], "failed": []}
+    assert lib.list_templates() == ["other", "확인"]
+    assert set(all_template_refs(lib.load_macro("a"))) == {"확인"}
+    assert set(all_template_refs(lib.load_macro(AUTOSAVE))) == {"확인"}
+    assert set(all_template_refs(lib.load_macro("b"))) == {"other"}
+
+
+def test_rename_template_refuses_existing(lib):
+    with pytest.raises(FileExistsError):
+        lib.rename_template("btn", "other")
+    assert lib.list_templates() == ["btn", "other"]
+
+
+def test_rename_template_missing(lib):
+    with pytest.raises(FileNotFoundError):
+        lib.rename_template("nope", "x")
+
+
+def test_rename_template_bad_name(lib):
+    with pytest.raises(InvalidName):
+        lib.rename_template("btn", "a/b")
+
+
+def test_rename_template_skips_damaged_macro(lib):
+    bad = lib.macros_dir / "broken.json"
+    bad.write_text("{not json", encoding="utf-8")
+    assert lib.rename_template("btn", "new") == {"updated": ["a"], "failed": []}
+    assert bad.read_text(encoding="utf-8") == "{not json"
+
+
+def test_rename_template_keeps_going_when_a_macro_is_locked(lib, monkeypatch):
+    import blockmacro.storage as st
+    lib.save_macro("c", new_macro(ws_using("btn")))
+    real = st._write_json
+
+    def locked(path, data):
+        if path.stem == "a":
+            raise PermissionError("in use by another process")
+        real(path, data)
+    monkeypatch.setattr(st, "_write_json", locked)
+    assert lib.rename_template("btn", "new") == {"updated": ["c"], "failed": ["a"]}
+    assert set(all_template_refs(lib.load_macro("c"))) == {"new"}
+    assert set(all_template_refs(lib.load_macro(AUTOSAVE))) == {"new"}
+
+
+def test_rename_case_only(lib):
+    lib.rename_template("btn", "BTN")
+    assert "BTN" in lib.list_templates() and "btn" not in lib.list_templates()
+
+
+def test_delete_template_moves_to_trash(lib):
+    path = lib.delete_template("btn")
+    assert lib.list_templates() == ["other"]
+    assert path.exists() and path.parent == lib.root / "trash" / "templates"
+    assert path.name.startswith("btn ") and path.suffix == ".png"
+
+
+def test_trash_names_unique(lib):
+    first = lib.delete_template("btn")
+    lib.save_template("btn", IMG)
+    second = lib.delete_template("btn")
+    assert first != second and first.exists() and second.exists()
+
+
+def test_delete_missing_template(lib):
+    with pytest.raises(FileNotFoundError):
+        lib.delete_template("nope")
+
+
+def test_template_usage(lib):
+    assert lib.template_usage() == {"btn": ["a"], "other": ["b"]}
+
+
+def test_rename_macro(lib):
+    lib.rename_macro("a", "농사 1")
+    assert lib.list_macros() == ["b", "농사 1"]
+    assert set(all_template_refs(lib.load_macro("농사 1"))) == {"btn"}
+
+
+def test_rename_macro_refuses_existing(lib):
+    with pytest.raises(FileExistsError):
+        lib.rename_macro("a", "b")
+
+
+def test_duplicate_macro(lib):
+    lib.duplicate_macro("a", "a copy")
+    assert lib.list_macros() == ["a", "a copy", "b"]
+    assert lib.load_macro("a copy") == lib.load_macro("a")
+    with pytest.raises(FileExistsError):
+        lib.duplicate_macro("a", "b")
+
+
+def test_delete_macro_moves_to_trash(lib):
+    path = lib.delete_macro("a")
+    assert lib.list_macros() == ["b"]
+    assert path.exists() and path.parent == lib.root / "trash" / "macros" and path.suffix == ".json"
+    with pytest.raises(FileNotFoundError):
+        lib.delete_macro("a")
+
+
+@pytest.mark.parametrize("op", [
+    lambda s: s.rename_macro(AUTOSAVE, "x"),
+    lambda s: s.rename_macro("a", "_x"),
+    lambda s: s.duplicate_macro("a", "_x"),
+    lambda s: s.duplicate_macro(AUTOSAVE, "x"),
+    lambda s: s.delete_macro(AUTOSAVE),
+])
+def test_macro_ops_refuse_underscore(lib, op):
+    with pytest.raises(InvalidName):
+        op(lib)

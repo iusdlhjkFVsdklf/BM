@@ -243,6 +243,58 @@ def create_app(
             "left": m.left, "top": m.top, "width": m.width, "height": m.height,
         })
 
+    # ---- managing templates and macros ---------------------------------------
+    def manage(action):
+        try:
+            result = action()
+        except InvalidName as exc:
+            return _err(str(exc), 400)
+        except FileNotFoundError as exc:
+            return _err(str(exc), 404)
+        except FileExistsError as exc:
+            return _err(str(exc), 409)
+        except OSError as exc:  # e.g. file in use on Windows
+            return _err(f"Could not change the file: {exc}", 500)
+        return jsonify(dict({"ok": True}, **(result or {})))
+
+    def new_name():
+        name = (request.get_json(silent=True) or {}).get("new_name")
+        if not isinstance(name, str):
+            raise InvalidName("new_name is missing")
+        return name
+
+    @app.get("/api/library")
+    def library():
+        usage = storage.template_usage()
+        templates = []
+        for name in storage.list_templates():
+            try:
+                h, w = storage.load_template(name).shape[:2]
+            except (FileNotFoundError, ValueError):
+                h = w = 0
+            templates.append({"name": name, "width": int(w), "height": int(h), "used_by": usage.get(name, [])})
+        return jsonify({"templates": templates, "macros": storage.list_macros()})
+
+    @app.post("/api/templates/<name>/rename")
+    def rename_template(name):
+        return manage(lambda: storage.rename_template(name, new_name()))
+
+    @app.delete("/api/templates/<name>")
+    def delete_template(name):
+        return manage(lambda: storage.delete_template(name) and None)
+
+    @app.post("/api/macros/<name>/rename")
+    def rename_macro(name):
+        return manage(lambda: storage.rename_macro(name, new_name()))
+
+    @app.post("/api/macros/<name>/duplicate")
+    def duplicate_macro(name):
+        return manage(lambda: storage.duplicate_macro(name, new_name()))
+
+    @app.delete("/api/macros/<name>")
+    def delete_macro(name):
+        return manage(lambda: storage.delete_macro(name) and None)
+
     # ---- updates -------------------------------------------------------------
     @app.get("/api/version")
     def version():
