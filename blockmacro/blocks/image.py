@@ -10,8 +10,9 @@ from .input_blocks import _button
 from .registry import statement, value
 
 POLL_SECONDS = 0.1
-BLACK_HINT = ("The window capture is black. This window may not support background capture; "
-              "try Foreground mode.")
+BLACK_HINT = ("The window capture is black: the window isn't drawing. Windows doesn't draw minimized windows, "
+              "and some programs stop drawing while their window is on another virtual desktop or the PC is locked. "
+              "Keep the window on the desktop you're looking at, or try Foreground mode.")
 
 
 @dataclass

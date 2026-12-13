@@ -265,3 +265,15 @@ def test_background_release_allowed_when_minimized(fake_win):
     state["minimized"] = True
     b.key_up("shift")
     assert posts[-1][1] == W.WM_KEYUP
+
+
+@pytest.mark.parametrize("visible, cloak, title, pid, expected", [
+    (True, 0, "Game", 5, True),
+    (True, 2, "Game", 5, True),    # on another virtual desktop (cloaked by the shell)
+    (True, 1, "Game", 5, False),   # hidden by its own app (background UWP frames)
+    (False, 0, "Game", 5, False),
+    (True, 0, "   ", 5, False),
+    (True, 0, "BlockMacro", 99, False),  # our own console
+])
+def test_listable(visible, cloak, title, pid, expected):
+    assert W.listable(visible, cloak, title, pid, own_pid=99) is expected

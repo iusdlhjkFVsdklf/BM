@@ -69,6 +69,16 @@ Use **Save as…** and **Load…** to keep several macros. Your current work is 
 - **Display scaling above 100%:** some older programs are not "DPI aware". In Background mode their clicks can land off-target (too far up-left). If that happens, use Foreground mode, or right-click the program's .exe → Properties → Compatibility → Change high DPI settings → tick "Override high DPI scaling behavior" (Application).
 - **Minimized windows can't be seen.** Windows stops drawing them. The window can be behind others, but not minimized.
 
+## Another virtual desktop, screen off, locked PC
+
+- **Screen off / sleep:** while a macro runs, BlockMacro keeps the screen on and the PC awake (like a video player). Normal power settings come back when the macro stops.
+- **Locked PC (Win+L):** Windows blocks input and capture for every program while locked. Macros can't run then.
+- **Another virtual desktop (Win+Ctrl+arrows):** the target window can be on any desktop; it shows in the window list and macros start with F9 from any desktop.
+  - **Background mode** keeps clicking and typing into it.
+  - Some programs (many games, browsers) **stop drawing** while their desktop isn't showing. Then image blocks see a black or frozen picture and find nothing. If the log says "The window capture is black", that is what happened: keep that window on the desktop you're looking at (a second monitor works well).
+  - **Foreground mode** needs the window in front of you, so it brings you back to that window's desktop.
+- **Minimized windows** are never drawn by Windows: the macro stops with "minimized".
+
 ## Stopping and safety
 
 - **F10** or the **Stop** button stops at once, even during a wait. Every held key and mouse button is released.
@@ -121,6 +131,8 @@ Run through this once on your PC. The program was built and tested on Linux with
 - [ ] **Closed window:** in Foreground mode, hold a key (`key w down` + `wait 30`), close the target: the macro stops with "closed" in the log and **w is not stuck** (type in another app to check).
 - [ ] **Hotkeys:** F8 shows the mouse position, F9 runs, F10 stops (while the game/app has focus).
 - [ ] **Stop during wait:** run `wait until image appears` (timeout 60) and press F10: it stops at once.
+- [ ] **Virtual desktop:** put the target on desktop 2, switch to desktop 1, press F9: the macro starts (no "window not found") and Background clicks/keys still arrive. Note whether image blocks still find images there.
+- [ ] **Screen stays on:** with a short "turn off screen after" setting, run a long macro: the screen stays on; after Stop, it turns off as usual.
 - [ ] **Manage:** rename a template used by a saved macro, then open that macro: it still runs. Delete it: the file is in `trash\templates`.
 - [ ] **Update:** after a newer `VERSION` is pushed to GitHub, the top bar offers the update; installing it restarts BlockMacro in the same console window, the page reloads, and your macros and templates are still there.
 

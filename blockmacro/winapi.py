@@ -23,6 +23,9 @@ WM_MOUSEWHEEL = 0x020A
 MK_LBUTTON, MK_RBUTTON, MK_MBUTTON = 0x0001, 0x0002, 0x0010
 
 PW_CLIENTONLY, PW_RENDERFULLCONTENT = 0x1, 0x2
+DWMWA_CLOAKED = 14
+DWM_CLOAKED_APP = 0x1  # hidden by its own app (e.g. background UWP frames); 0x2 = another virtual desktop
+ES_CONTINUOUS, ES_SYSTEM_REQUIRED, ES_DISPLAY_REQUIRED = 0x80000000, 0x1, 0x2
 CWP_SKIPINVISIBLE, CWP_SKIPTRANSPARENT = 0x1, 0x4
 SW_RESTORE = 9
 KEYEVENTF_KEYUP, KEYEVENTF_UNICODE = 0x2, 0x4
@@ -133,6 +136,7 @@ if IS_WINDOWS:
     _sig(gdi32.DeleteDC, [HDC], BOOL)
     _sig(gdi32.GetDIBits, [HDC, HBITMAP, UINT, UINT, ctypes.c_void_p, ctypes.POINTER(BITMAPINFO), UINT], INT)
     _sig(kernel32.GetCurrentThreadId, [], wintypes.DWORD)
+    _sig(kernel32.SetThreadExecutionState, [wintypes.DWORD], wintypes.DWORD)
 
 
 def _h(hwnd: int) -> int:
@@ -161,13 +165,26 @@ def enable_dpi_awareness() -> None:
         pass
 
 
-def _is_cloaked(hwnd) -> bool:
+def _cloak(hwnd) -> int:
     try:
         cloaked = ctypes.c_int(0)
-        ctypes.windll.dwmapi.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
-        return bool(cloaked.value)
+        ctypes.windll.dwmapi.DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
+        return cloaked.value
     except (AttributeError, OSError):
-        return False
+        return 0
+
+
+def listable(visible: bool, cloak: int, title: str, pid: int, own_pid: int) -> bool:
+    """Whether a top-level window belongs in the window list. Windows on other virtual desktops
+    are cloaked by the shell and still count; windows hidden by their own app do not."""
+    return bool(visible) and not (cloak & DWM_CLOAKED_APP) and bool(title.strip()) and pid != own_pid
+
+
+def keep_awake(on: bool) -> None:
+    """Keep the screen on and the PC awake (per thread: call from the thread that runs the macro)."""
+    _require()
+    flags = ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED if on else ES_CONTINUOUS
+    kernel32.SetThreadExecutionState(flags)
 
 
 def list_windows() -> list[tuple[int, str]]:
@@ -176,7 +193,7 @@ def list_windows() -> list[tuple[int, str]]:
     own_pid = os.getpid()
 
     def callback(hwnd, _lparam):
-        if not user32.IsWindowVisible(hwnd) or _is_cloaked(hwnd):
+        if not user32.IsWindowVisible(hwnd):
             return True
         length = user32.GetWindowTextLengthW(hwnd)
         if length <= 0:
@@ -185,7 +202,7 @@ def list_windows() -> list[tuple[int, str]]:
         user32.GetWindowTextW(hwnd, buf, length + 1)
         pid = wintypes.DWORD(0)
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        if pid.value != own_pid and buf.value.strip():
+        if listable(True, _cloak(hwnd), buf.value, pid.value, own_pid):
             result.append((int(hwnd), buf.value))
         return True
 
