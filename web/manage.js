@@ -29,11 +29,18 @@
   async function renameTemplate(t) {
     const name = askName("New name for the template '" + t.name + "'", t.name, t.name);
     if (!name) return;
+    await bm.autosaveNow(); // nothing pending that could still write the old name
     const r = await bm.api("POST", "/api/templates/" + enc(t.name) + "/rename", { new_name: name });
     if (!r.ok) return window.alert(errorText(r));
     await bm.refreshTemplates();
     await bm.renameTemplateRefs(t.name, name);
     bm.log("Renamed template '" + t.name + "' to '" + name + "' (" + plural(r.data.updated.length, "saved macro") + " updated)");
+    if (r.data.failed.length) {
+      const msg = "Renamed, but these saved macros could not be updated (file in use?): " + r.data.failed.join(", ") +
+        ". They still use '" + t.name + "': open each one and pick '" + name + "' in its image blocks.";
+      bm.log(msg, "warning");
+      window.alert(msg);
+    }
     render();
   }
 

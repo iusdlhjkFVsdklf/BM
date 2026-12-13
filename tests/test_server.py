@@ -279,7 +279,7 @@ def test_library_lists_sizes_and_usage(setup):
 def test_template_rename_endpoint(setup):
     client, storage = library_setup(setup)
     r = client.post("/api/templates/btn/rename", json={"new_name": "확인"})
-    assert r.status_code == 200 and r.get_json() == {"ok": True, "updated": ["a"]}
+    assert r.status_code == 200 and r.get_json() == {"ok": True, "updated": ["a"], "failed": []}
     assert storage.list_templates() == ["other", "확인"]
     assert client.post("/api/templates/확인/rename", json={"new_name": "other"}).status_code == 409
     assert client.post("/api/templates/nope/rename", json={"new_name": "x"}).status_code == 404

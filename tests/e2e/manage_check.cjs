@@ -85,6 +85,12 @@ async function main() {
     assert(!fs.existsSync(path.join(ROOT, "templates", T1 + ".png")), "old file gone");
     const field = await page.evaluate(() => bm.workspace.getBlockById("clk").getFieldValue("TEMPLATE"));
     assert(field === T2, "open block uses the new name (got " + field + ")");
+    const afterUndo = await page.evaluate(() => { bm.workspace.undo(false); return bm.workspace.getBlockById("clk").getFieldValue("TEMPLATE"); });
+    assert(afterUndo === T2, "Ctrl+Z does not bring back the old template name (got " + afterUndo + ")");
+    await page.waitForTimeout(700);
+    const saved = JSON.parse(fs.readFileSync(autosave, "utf8"));
+    assert(JSON.stringify(saved).includes(JSON.stringify(T2)) && !JSON.stringify(saved).includes(JSON.stringify(T1)),
+      "autosave on disk uses the new name");
 
     // Re-capture keeps the name and doesn't ask "replace?"
     const before = dialogs.length;
@@ -135,6 +141,12 @@ async function main() {
     await page.click("#save-btn");
     await page.waitForTimeout(500);
     assert(dialogs.slice(asked).some((d) => d.startsWith("confirm") && d.includes(M1)), "save as asks before replacing");
+    // ...also when only the letter case differs (one file on Windows)
+    const asked2 = dialogs.length;
+    answers.push("E2E 매크로");
+    await page.click("#save-btn");
+    await page.waitForTimeout(500);
+    assert(dialogs.slice(asked2).some((d) => d.startsWith("confirm")), "save as asks when only the case differs");
 
     const real = errors.filter((e) => !e.startsWith("Failed to load resource"));
     assert(real.length === 0, "no console errors: " + real.join(" | "));
@@ -146,7 +158,7 @@ async function main() {
       const f = path.join(ROOT, "templates", n + ".png");
       if (fs.existsSync(f)) fs.unlinkSync(f);
     }
-    for (const n of [M1, M2, M3]) {
+    for (const n of [M1, M2, M3, "E2E 매크로"]) {
       const f = path.join(ROOT, "macros", n + ".json");
       if (fs.existsSync(f)) fs.unlinkSync(f);
     }

@@ -277,7 +277,7 @@ def create_app(
 
     @app.post("/api/templates/<name>/rename")
     def rename_template(name):
-        return manage(lambda: {"updated": storage.rename_template(name, new_name())})
+        return manage(lambda: storage.rename_template(name, new_name()))
 
     @app.delete("/api/templates/<name>")
     def delete_template(name):

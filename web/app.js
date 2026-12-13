@@ -116,10 +116,16 @@
   bm.autosaveNow = autosaveNow;
 
   // After a template rename: blocks in the open workspace follow, then autosave.
+  // Not an undo step: Ctrl+Z must not bring back a name whose file is gone.
   bm.renameTemplateRefs = function (oldName, newName) {
-    for (const block of bm.workspace.getAllBlocks(false)) {
-      const f = block.getField("TEMPLATE");
-      if (f && f.getValue() === oldName) f.setValue(newName);
+    Blockly.Events.disable();
+    try {
+      for (const block of bm.workspace.getAllBlocks(false)) {
+        const f = block.getField("TEMPLATE");
+        if (f && f.getValue() === oldName) f.setValue(newName);
+      }
+    } finally {
+      Blockly.Events.enable();
     }
     return autosaveNow();
   };
@@ -144,8 +150,9 @@
       bm.log("Invalid name '" + name + "'", "error");
       return;
     }
-    const existing = [...$("load-select").options].map((o) => o.value);
-    if (existing.includes(name) && !window.confirm("Replace the saved macro '" + name + "'?")) return;
+    // Case-insensitive: on Windows "Farm" and "farm" are the same file.
+    const same = [...$("load-select").options].map((o) => o.value).find((v) => v && v.toLowerCase() === name.toLowerCase());
+    if (same && !window.confirm("Replace the saved macro '" + same + "'?")) return;
     const r = await api("PUT", "/api/macros/" + encodeURIComponent(name), bm.currentMacro());
     if (r.ok) {
       bm.log("Saved '" + name + "'");

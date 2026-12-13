@@ -140,7 +140,7 @@ def lib(tmp_path):
 
 
 def test_rename_template_updates_macros(lib):
-    assert lib.rename_template("btn", "확인") == ["a"]
+    assert lib.rename_template("btn", "확인") == {"updated": ["a"], "failed": []}
     assert lib.list_templates() == ["other", "확인"]
     assert set(all_template_refs(lib.load_macro("a"))) == {"확인"}
     assert set(all_template_refs(lib.load_macro(AUTOSAVE))) == {"확인"}
@@ -166,8 +166,23 @@ def test_rename_template_bad_name(lib):
 def test_rename_template_skips_damaged_macro(lib):
     bad = lib.macros_dir / "broken.json"
     bad.write_text("{not json", encoding="utf-8")
-    assert lib.rename_template("btn", "new") == ["a"]
+    assert lib.rename_template("btn", "new") == {"updated": ["a"], "failed": []}
     assert bad.read_text(encoding="utf-8") == "{not json"
+
+
+def test_rename_template_keeps_going_when_a_macro_is_locked(lib, monkeypatch):
+    import blockmacro.storage as st
+    lib.save_macro("c", new_macro(ws_using("btn")))
+    real = st._write_json
+
+    def locked(path, data):
+        if path.stem == "a":
+            raise PermissionError("in use by another process")
+        real(path, data)
+    monkeypatch.setattr(st, "_write_json", locked)
+    assert lib.rename_template("btn", "new") == {"updated": ["c"], "failed": ["a"]}
+    assert set(all_template_refs(lib.load_macro("c"))) == {"new"}
+    assert set(all_template_refs(lib.load_macro(AUTOSAVE))) == {"new"}
 
 
 def test_rename_case_only(lib):

@@ -153,26 +153,34 @@ class Storage:
                 usage.setdefault(ref, []).append(name)
         return {k: sorted(v) for k, v in usage.items()}
 
-    def rename_template(self, old: str, new: str) -> list[str]:
+    def rename_template(self, old: str, new: str) -> dict[str, list[str]]:
+        """Rename the PNG and the references in every macro file.
+        Returns {"updated": [...], "failed": [...]}: visible macro names changed, and those that could
+        not be written (e.g. locked on Windows); one failure does not stop the rest."""
         src, dst = self.template_path(old), self.template_path(new)
         if not src.exists():
             raise FileNotFoundError(f"Template '{old}' not found")
         if old == new:
-            return []
+            return {"updated": [], "failed": []}
         if _taken(src, dst):
             raise FileExistsError(f"A template named '{new}' already exists")
         os.replace(src, dst)
-        changed = []
+        updated, failed = [], []
         for path in sorted(self.macros_dir.glob("*.json")):
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue  # damaged macro: leave it alone
-            if _rename_refs(data, old, new):
+            if not _rename_refs(data, old, new):
+                continue
+            try:
                 _write_json(path, data)
-                if not path.stem.startswith("_"):
-                    changed.append(path.stem)
-        return changed
+            except OSError:
+                failed.append(path.stem)
+                continue
+            updated.append(path.stem)
+        visible = lambda names: [n for n in names if not n.startswith("_")]  # noqa: E731
+        return {"updated": visible(updated), "failed": visible(failed)}
 
     def delete_template(self, name: str) -> Path:
         path = self.template_path(name)
