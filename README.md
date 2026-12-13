@@ -74,6 +74,18 @@ Use **Save as…** and **Load…** to keep several macros. Your current work is 
 - **F10** or the **Stop** button stops at once, even during a wait. Every held key and mouse button is released.
 - If a block fails (template missing, window closed, unknown key…), the macro stops, that block turns **red** and the reason is in the log.
 
+## Managing templates and macros
+
+Click **Manage** in the top bar.
+
+- **Templates** tab: every template with its picture, size and how many saved macros use it.
+  - **Rename**: saved macros that use it (and the blocks you have open) switch to the new name, so nothing breaks.
+  - **Re-capture**: take a fresh picture of the target window and drag a new box; the name stays, so every block keeps working.
+  - **Delete**: asks first and names the saved macros that still use it.
+- **Saved macros** tab: **Open**, **Rename**, **Duplicate**, **Delete**.
+- Deleting never erases: files are moved to the `trash` folder (with the date and time in the name). To get one back, move it from `trash/templates` to `templates` (or `trash/macros` to `macros`) and remove the date from its name.
+- **Save as** asks before replacing a saved macro with the same name.
+
 ## Updating
 
 BlockMacro updates itself from its GitHub repository (github.com/iusdlhjkFVsdklf/BM).
@@ -91,7 +103,7 @@ BlockMacro updates itself from its GitHub repository (github.com/iusdlhjkFVsdklf
 - If the target program runs **as administrator**, Windows blocks input from normal programs: start BlockMacro as administrator too (right-click `start.bat` → Run as administrator).
 - Online games with **anti-cheat** may ban any macro tool. BlockMacro does not try to hide from anti-cheat; use it with single-player, offline or macro-friendly games.
 - Templates must be captured at the same window size and zoom they will be found at.
-- Files: macros are in `macros/`, template images in `templates/`.
+- Files: macros are in `macros/`, template images in `templates/`, deleted ones in `trash/`.
 
 ## Windows test checklist
 
@@ -109,6 +121,7 @@ Run through this once on your PC. The program was built and tested on Linux with
 - [ ] **Closed window:** in Foreground mode, hold a key (`key w down` + `wait 30`), close the target: the macro stops with "closed" in the log and **w is not stuck** (type in another app to check).
 - [ ] **Hotkeys:** F8 shows the mouse position, F9 runs, F10 stops (while the game/app has focus).
 - [ ] **Stop during wait:** run `wait until image appears` (timeout 60) and press F10: it stops at once.
+- [ ] **Manage:** rename a template used by a saved macro, then open that macro: it still runs. Delete it: the file is in `trash\templates`.
 - [ ] **Update:** after a newer `VERSION` is pushed to GitHub, the top bar offers the update; installing it restarts BlockMacro in the same console window, the page reloads, and your macros and templates are still there.
 
 ## For developers
@@ -119,6 +132,7 @@ python -m pytest
 python run.py --fake --no-browser
 node tests/e2e/editor_check.cjs
 node tests/e2e/tools_check.cjs
+node tests/e2e/manage_check.cjs
 ```
 
 The browser checks need Node and Playwright. Design: [`docs/2026-12-12-blockmacro-design.md`](docs/2026-12-12-blockmacro-design.md).
