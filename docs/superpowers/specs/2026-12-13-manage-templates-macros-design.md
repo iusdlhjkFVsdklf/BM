@@ -17,7 +17,8 @@ A **Manage** button in the top bar opens a window with two tabs.
 **Macros** — a list of saved macros: **Open**, **Rename**, **Duplicate**, **Delete** (asks first).
 
 Deleted files go to a `trash/` folder (`trash/templates`, `trash/macros`, name + time stamp), not erased.
-Capturing under a name that already exists now asks "replace it?" instead of overwriting silently.
+Capturing under an existing template name already asks before replacing. "Save as" with the name of an
+existing macro now asks too (it overwrote silently).
 
 ## Rules
 - Names follow the existing rule (letters in any language, numbers, space, - and _).
@@ -34,6 +35,5 @@ Capturing under a name that already exists now asks "replace it?" instead of ove
 
 ## Builder's calls
 - API: `GET /api/library`, `POST /api/templates/<n>/rename`, `DELETE /api/templates/<n>`,
-  `POST /api/macros/<n>/rename`, `POST /api/macros/<n>/duplicate`, `DELETE /api/macros/<n>`,
-  and a `replace` flag on `POST /api/templates` (409 + `exists` when the name is taken).
+  `POST /api/macros/<n>/rename`, `POST /api/macros/<n>/duplicate`, `DELETE /api/macros/<n>`.
 - Top-bar space: button labels may be shortened so the bar stays on one row at 1400 px.
