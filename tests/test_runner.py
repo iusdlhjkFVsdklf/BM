@@ -202,3 +202,21 @@ def test_last_settings_and_rerun(tmp_path):
     assert r.last_settings["input_mode"] == "foreground"
     r.start(macro(workspace(log(txt("b")))))
     assert r.wait_until_done(1) and r.state == "idle"
+
+
+def test_keeps_pc_awake_while_running(tmp_path):
+    calls = []
+    factory, _ = fake_env_factory([FRAME])
+    r = Runner(Storage(tmp_path), factory, keep_awake=calls.append)
+    r.start(macro(workspace(wait(0.05))))
+    assert r.wait_until_done(2)
+    assert calls == [True, False]
+
+
+def test_awake_released_after_error(tmp_path):
+    calls = []
+    factory, _ = fake_env_factory([FRAME])
+    r = Runner(Storage(tmp_path), factory, keep_awake=calls.append)
+    r.start(macro(workspace(blk("key_press", fields={"KEY": "banana"}))))
+    assert r.wait_until_done(2) and r.state == "error"
+    assert calls == [True, False]

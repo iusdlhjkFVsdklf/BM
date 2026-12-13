@@ -37,7 +37,10 @@ def main() -> None:
 
         env_factory, list_windows, mouse_reader = make_env, list_window_titles, mouse_in_window
 
-    runner = Runner(storage, env_factory)
+    keep_awake = None
+    if not args.fake:
+        from blockmacro.winapi import keep_awake
+    runner = Runner(storage, env_factory, keep_awake=keep_awake)
     updater = OfflineUpdater(ROOT) if args.fake else Updater(ROOT)
 
     def restart() -> None:

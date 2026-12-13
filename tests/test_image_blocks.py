@@ -109,4 +109,4 @@ def test_black_capture_warns_once():
     black = np.zeros((200, 300, 3), np.uint8)
     _, _, logs = run([black], log(img_block("image_found")), log(img_block("image_found")))
     warnings = texts(logs, "warning")
-    assert len(warnings) == 1 and "Foreground mode" in warnings[0]
+    assert len(warnings) == 1 and "virtual desktop" in warnings[0] and "minimized" in warnings[0]

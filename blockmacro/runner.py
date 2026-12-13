@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import threading
 from collections import deque
+from typing import Callable
 
 from .env import EnvFactory, TargetEnv, WindowGone, WindowNotFound
 from .input_backends import TrackingInput
@@ -18,8 +19,10 @@ class RunnerBusy(Exception):
 
 
 class Runner:
-    def __init__(self, storage: Storage, env_factory: EnvFactory, slice_seconds: float = 0.05):
+    def __init__(self, storage: Storage, env_factory: EnvFactory, slice_seconds: float = 0.05,
+                 keep_awake: Callable[[bool], None] | None = None):
         self.storage = storage
+        self.keep_awake = keep_awake  # keeps the screen on while a macro runs (Windows)
         self.env_factory = env_factory
         self.slice_seconds = slice_seconds
         self._lock = threading.Lock()
@@ -132,6 +135,14 @@ class Runner:
             if self._stop.is_set():
                 raise StopRequested()
 
+    def _set_awake(self, on: bool) -> None:
+        if self.keep_awake is None:
+            return
+        try:
+            self.keep_awake(on)
+        except Exception:  # never let power settings break a run
+            pass
+
     def _run(self, env: TargetEnv, macro: dict) -> None:
         tracking = TrackingInput(env.input)
         self._tracking = tracking
@@ -146,6 +157,7 @@ class Runner:
         self.context = ctx
         self.log(f"Running in '{macro['settings']['target_window']}' ({macro['settings']['input_mode']} mode)")
         state, message, level, error_block = "idle", "Macro finished", "info", ""
+        self._set_awake(True)
         try:
             run_workspace(ctx, macro["workspace"])
         except (StopRequested, StopMacro):
@@ -161,6 +173,7 @@ class Runner:
         finally:
             tracking.release_all()
             self._tracking = None
+            self._set_awake(False)
         with self._lock:
             self.state = state
             self.error = message if state == "error" else ""
