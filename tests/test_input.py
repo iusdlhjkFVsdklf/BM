@@ -46,13 +46,6 @@ def test_tracking_releases_held():
     assert not t.held_keys and not t.held_buttons
 
 
-def test_failsafe():
-    f = FakeInput()
-    t = TrackingInput(f)
-    assert not t.failsafe_triggered()
-    f.real_cursor = (0, 0)
-    assert t.failsafe_triggered()
-
 
 def test_fake_env_factory_records_inputs():
     factory, inputs = fake_env_factory([np.zeros((5, 5, 3), np.uint8)])

@@ -18,7 +18,6 @@ class InputBackend(Protocol):
     def type_text(self, text: str) -> None: ...
     def scroll(self, clicks: int) -> None: ...
     def position(self) -> tuple[int, int]: ...
-    def real_cursor_on_screen(self) -> tuple[int, int]: ...
 
 
 class FakeInput:
@@ -27,7 +26,6 @@ class FakeInput:
     def __init__(self) -> None:
         self.calls: list[tuple] = []
         self.pos = (0, 0)
-        self.real_cursor = (500, 500)
 
     def move(self, x, y):
         self.pos = (x, y)
@@ -62,9 +60,6 @@ class FakeInput:
 
     def position(self):
         return self.pos
-
-    def real_cursor_on_screen(self):
-        return self.real_cursor
 
 
 class TrackingInput:
@@ -112,9 +107,6 @@ class TrackingInput:
     def position(self):
         return self.inner.position()
 
-    def real_cursor_on_screen(self):
-        return self.inner.real_cursor_on_screen()
-
     def release_all(self) -> None:
         for key in list(self.held_keys):
             try:
@@ -128,10 +120,3 @@ class TrackingInput:
             except Exception:
                 pass
             self.held_buttons.discard(button)
-
-    def failsafe_triggered(self) -> bool:
-        try:
-            x, y = self.inner.real_cursor_on_screen()
-        except Exception:
-            return False
-        return x <= 0 and y <= 0

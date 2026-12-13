@@ -134,10 +134,6 @@ def test_background_window_closed(fake_win):
         b.click()
 
 
-def test_background_real_cursor(fake_win):
-    assert BackgroundInput(10).real_cursor_on_screen() == (7, 8)
-
-
 def test_window_screen_gone_and_minimized(fake_win, monkeypatch):
     _, state = fake_win
     monkeypatch.setattr(W, "capture_window", lambda h: np.ones((3, 4, 3), np.uint8))

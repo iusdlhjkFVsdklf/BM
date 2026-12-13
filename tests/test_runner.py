@@ -180,16 +180,6 @@ def test_no_start_block(tmp_path):
         r.start(macro({"blocks": {"blocks": []}}))
 
 
-def test_failsafe_stops(tmp_path):
-    r, inputs = make_runner(tmp_path)
-    r.start(macro(workspace(forever(wait(0.01)))))
-    time.sleep(0.05)
-    inputs[0].real_cursor = (0, 0)
-    assert r.wait_until_done(0.5)
-    assert r.state == "stopped"
-    assert any("Fail-safe" in t for t in texts(r))
-
-
 def test_status_since(tmp_path):
     r, _ = make_runner(tmp_path)
     r.log("one")

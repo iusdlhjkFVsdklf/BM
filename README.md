@@ -72,7 +72,6 @@ Use **Save as…** and **Load…** to keep several macros. Your current work is 
 ## Stopping and safety
 
 - **F10** or the **Stop** button stops at once, even during a wait. Every held key and mouse button is released.
-- **Emergency stop:** move your real mouse into the **top-left corner** of the screen.
 - If a block fails (template missing, window closed, unknown key…), the macro stops, that block turns **red** and the reason is in the log.
 
 ## Updating
@@ -110,7 +109,6 @@ Run through this once on your PC. The program was built and tested on Linux with
 - [ ] **Closed window:** in Foreground mode, hold a key (`key w down` + `wait 30`), close the target: the macro stops with "closed" in the log and **w is not stuck** (type in another app to check).
 - [ ] **Hotkeys:** F8 shows the mouse position, F9 runs, F10 stops (while the game/app has focus).
 - [ ] **Stop during wait:** run `wait until image appears` (timeout 60) and press F10: it stops at once.
-- [ ] **Emergency stop:** during a `repeat forever`, move the mouse to the top-left corner: the macro stops.
 - [ ] **Update:** after a newer `VERSION` is pushed to GitHub, the top bar offers the update; installing it restarts BlockMacro in the same console window, the page reloads, and your macros and templates are still there.
 
 ## For developers

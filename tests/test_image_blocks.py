@@ -60,10 +60,10 @@ def test_image_wait_found_then_match_xy():
     assert texts(logs) == ["65", "50"]
 
 
-def test_image_click_missing_skip_logs_warning():
+def test_image_click_missing_skip_is_silent():
     _, fake, logs = run([BLANK], img_block("image_click", BUTTON="left", OFFSET_X=0, OFFSET_Y=0, ON_MISSING="skip"))
     assert fake.calls == []
-    assert any("not found" in t for t in texts(logs, "warning"))
+    assert logs == []
 
 
 def test_image_click_missing_stop():

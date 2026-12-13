@@ -149,9 +149,6 @@ class BackgroundInput:
     def position(self):
         return self.pos
 
-    def real_cursor_on_screen(self):
-        return W.cursor_pos()
-
 
 class ForegroundInput:
     """Real low-level input (SendInput scan codes) with the window brought to the front."""
@@ -159,7 +156,7 @@ class ForegroundInput:
     def __init__(self, hwnd: int):
         import pydirectinput  # Windows only (pydirectinput-rgx)
 
-        pydirectinput.FAILSAFE = False  # BlockMacro has its own fail-safe
+        pydirectinput.FAILSAFE = False  # no corner fail-safe: stop with F10 or the Stop button
         pydirectinput.PAUSE = 0
         self.pdi = pydirectinput
         self.hwnd = hwnd
@@ -216,9 +213,6 @@ class ForegroundInput:
 
     def position(self):
         return W.screen_to_client(self.hwnd, *W.cursor_pos())
-
-    def real_cursor_on_screen(self):
-        return W.cursor_pos()
 
 
 def find_hwnd(title: str) -> int | None:

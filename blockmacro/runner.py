@@ -127,9 +127,6 @@ class Runner:
             self.block_id = block_id
         if self._stop.is_set():
             raise StopRequested()
-        if self._tracking is not None and self._tracking.failsafe_triggered():
-            self.log("Fail-safe: mouse in top-left corner", "warning")
-            raise StopRequested()
         while not self._resume.is_set():
             self._resume.wait(self.slice_seconds)
             if self._stop.is_set():

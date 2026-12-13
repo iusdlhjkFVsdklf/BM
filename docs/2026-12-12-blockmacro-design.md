@@ -149,7 +149,7 @@ Autosave: every change saves to `macros/_autosave.json`; it is reloaded on start
 
 - States: idle, running, paused, stopped, error.
 - **F9** = run the macro currently in the editor (from autosave), when idle. **F10** = Stop, always. Pause / Resume via button.
-- Moving the real mouse into the top-left screen corner also stops (fail-safe).
+- (The top-left-corner fail-safe was removed at the user's request on 2026-12-13; F10 and Stop remain.)
 - On stop or error the runner **releases every key and mouse button it is holding**.
 - A failing block stops the macro, turns red and its reason goes to the log. The running block is highlighted live.
 - Hotkeys are fixed in v1. Mouse moves jump straight to the target (no smooth movement).

@@ -105,8 +105,7 @@ def image_click(ctx, block):
         msg = f"'{image_options(block).template}' not found"
         if field(block, "ON_MISSING", "skip") == "stop":
             raise MacroError(block.get("id", ""), msg)
-        ctx.log(msg + ", click skipped", "warning")
-        return
+        return  # skipped quietly (user request: no log line for this)
     button = _button(block)
     ox, oy = int(_num_field(block, "OFFSET_X")), int(_num_field(block, "OFFSET_Y"))
     ctx.input.move(m.x + ox, m.y + oy)
