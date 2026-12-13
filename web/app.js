@@ -115,6 +115,16 @@
   }
   bm.autosaveNow = autosaveNow;
 
+  // After a template rename: blocks in the open workspace follow, then autosave.
+  bm.renameTemplateRefs = function (oldName, newName) {
+    for (const block of bm.workspace.getAllBlocks(false)) {
+      const f = block.getField("TEMPLATE");
+      if (f && f.getValue() === oldName) f.setValue(newName);
+    }
+    return autosaveNow();
+  };
+
+  bm.refreshMacroList = refreshMacroList;
   async function refreshMacroList() {
     const sel = $("load-select");
     const r = await api("GET", "/api/macros");
@@ -130,10 +140,12 @@
   async function saveAs() {
     const name = (window.prompt("Save macro as (letters - Korean is fine - numbers, spaces, - and _):", "") || "").trim();
     if (!name) return;
-    if (!NAME_RE.test(name)) {
+    if (!NAME_RE.test(name) || name.startsWith("_")) {
       bm.log("Invalid name '" + name + "'", "error");
       return;
     }
+    const existing = [...$("load-select").options].map((o) => o.value);
+    if (existing.includes(name) && !window.confirm("Replace the saved macro '" + name + "'?")) return;
     const r = await api("PUT", "/api/macros/" + encodeURIComponent(name), bm.currentMacro());
     if (r.ok) {
       bm.log("Saved '" + name + "'");
@@ -143,6 +155,7 @@
     }
   }
 
+  bm.loadNamed = loadNamed;
   async function loadNamed(name) {
     if (!name) return;
     const r = await api("GET", "/api/macros/" + encodeURIComponent(name));
