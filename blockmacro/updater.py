@@ -13,7 +13,7 @@ from typing import Callable
 GITHUB_REPO = "iusdlhjkFVsdklf/BM"
 BRANCH = "main"
 # Never touched by an update: the user's own files and local tooling.
-PROTECTED = {"macros", "templates", "backup", ".venv", ".git", ".superpowers", "__pycache__"}
+PROTECTED = {"macros", "templates", "backup", "trash", ".venv", ".git", ".superpowers", "__pycache__"}
 REQUIRED = ("run.py", "VERSION", "blockmacro/__init__.py")
 
 
